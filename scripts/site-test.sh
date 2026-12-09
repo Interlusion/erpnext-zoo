@@ -50,7 +50,8 @@ in_backend bash -c '
   bench set-config -g redis_cache redis://redis:6379 &&
   bench set-config -g redis_queue redis://redis:6379 &&
   bench set-config -g redis_socketio redis://redis:6379 &&
-  bench set-config -gp socketio_port 9000'
+  bench set-config -gp socketio_port 9000 &&
+  bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell'
 
 step "New site with $(apps_of "$ZOO_IMAGE" | tr '\n' ' ')"
 install=()

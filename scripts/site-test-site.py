@@ -79,11 +79,16 @@ apps = (BENCH / "sites/apps.txt").read_text().split()
 installed = frappe.get_installed_apps()
 check(installed == apps, f"installed apps {' '.join(installed)} (sites/apps.txt: {' '.join(apps)})")
 
+# With Frappe's default generator, Chrome, from frappe/base's Chromium
+# (chromium_path, as frappe_docker's configurator sets it): without it, Frappe
+# downloads a Chromium of its own into the bench at the first print.
 try:
+	generator = frappe.db.get_single_value("Print Settings", "pdf_generator")
 	pdf = frappe.get_print("User", "Administrator", as_pdf=True)
-	check(pdf[:5] == b"%PDF-", f"User Administrator printed as PDF ({len(pdf)} bytes)")
+	check(pdf[:5] == b"%PDF-", f"User Administrator printed as PDF with {generator} ({len(pdf)} bytes)")
 except Exception as e:
 	check(False, f"print as PDF: {e!r}")
+check(not (BENCH / "chromium").exists(), "no Chromium downloaded into the bench")
 
 try:
 	theme = frappe.get_doc(

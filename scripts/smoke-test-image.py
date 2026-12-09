@@ -101,6 +101,15 @@ for rel in ["", "sites", "sites/apps.txt", "apps/frappe", "apps/frappe/frappe/__
 	user, group = (st.st_mode >> 6) & 7, (st.st_mode >> 3) & 7
 	check(st.st_gid == 0 and group == user, f"frappe-bench/{rel} group 0 with g=u (gid {st.st_gid}, mode {st.st_mode & 0o777:o})")
 
+# Frappe's default PDF generator, Chrome, runs frappe/base's Chromium where
+# frappe_docker's configurator points chromium_path.
+chromium = "/usr/lib/chromium/chromium-headless-shell"
+try:
+	version = subprocess.run([chromium, "--version"], capture_output=True, text=True, check=True).stdout.strip()
+	check(version.startswith("Chromium "), f"{chromium} runs ({version})")
+except Exception as e:
+	check(False, f"{chromium}: {e!r}")
+
 # PDF/A-3 conversion the way eu_einvoice does it: srgb.icc from Ghostscript's
 # iccprofiles directory (found via `gs -h`), PDFA_def.ps, pdfwrite.
 try:

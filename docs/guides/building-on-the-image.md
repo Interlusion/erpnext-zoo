@@ -22,7 +22,7 @@ Refer to it as `ghcr.io/interlusion/erpnext-zoo:<tag>@sha256:<digest>`. A tag is
 - `env/`: the Python virtualenv with Frappe and every app; `apps/`: their code, without `.git`.
 - `sites/apps.txt`: frappe, then the apps of `apps.json` in its order, the order to install them on a site. `sites/common_site_config.json` is `{}`.
 - `assets/`: the built web assets. `sites/assets` is gone; the entrypoint links it to `assets/` at container start, so a `sites` volume never keeps stale assets.
-- `/usr/local/bin/entrypoint.sh` and `start.sh` (frappe_docker's, unchanged), Ghostscript, and what `frappe/base` brings (Node, nginx's entrypoint, `wait-for-it`, `jq`, the MariaDB client).
+- `/usr/local/bin/entrypoint.sh` and `start.sh` (frappe_docker's, unchanged), Ghostscript, and what `frappe/base` brings (Node, nginx's entrypoint, `wait-for-it`, `jq`, the MariaDB client, Chromium's headless shell at `/usr/lib/chromium/chromium-headless-shell`).
 - Labels: `io.github.interlusion.erpnext-zoo.apps` (the apps with their pins), `io.github.interlusion.erpnext-zoo.inputs` (the inputs' hash), `org.opencontainers.image.revision` (the commit), `org.opencontainers.image.base.name` and `.base.digest` (the `frappe/base` it was built on), and the OCI `source`, `url`, `title`, `description` and `version`. Your image inherits them; set your own `title`, `description`, `version` and `url`.
 
 It declares no `VOLUME`, `ENTRYPOINT` or `CMD`: those come last in your image.
@@ -69,6 +69,8 @@ CMD ["start.sh"]
 ## 5. Run it
 
 As frappe_docker's images: the same image runs as backend (`start.sh`, gunicorn on port 8000), websocket (`node apps/frappe/socketio.js`), workers (`bench worker --queue …`) and scheduler (`bench schedule`), next to MariaDB, Redis or Valkey and nginx. Creating a site and installing apps on it is your deployment's job: install the apps in the order of `sites/apps.txt`. frappe_docker's docs cover the setup; CI runs such a stack on every image (`scripts/site-test.compose.yaml`).
+
+**PDFs.** Frappe v16 prints PDFs with Chrome by default (Print Settings, PDF Generator; wkhtmltopdf is deprecated and goes in v17). Point it at the image's Chromium, as frappe_docker's configurator does: `bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell`. Without `chromium_path`, Frappe downloads a Chromium of its own into the bench at the first print, in every container that prints, from the internet; in CI that Chromium did not start, and printing failed.
 
 **Flow server.** From v16.60, Frappe's agent module Flow talks to one server per bench over the socket `flow-server/flow.sock` in the bench; without it Flow answers "flow server unreachable". By default (`flow_server_manager` unset or `local` in `common_site_config.json`) Frappe starts that server itself, in whichever container runs `bench new-site`, `bench migrate` or `bench flow-server start`, and it ends with that container. To run it for good, give it a service of its own with the command `bench flow-server serve` and the environment `FLOW_SERVER_MANAGER=supervisor` (Frappe's own process definition in its `pyproject.toml`); its first start sets `flow_server_manager: supervisor` for the bench, and Frappe stops starting servers itself. The web server and the workers reach the socket only when they share `/home/frappe/frappe-bench/flow-server` with it, a volume of its own, all as uid 1000. Without Flow in use, none of this is needed.
 
