@@ -22,7 +22,8 @@ done < <(jq -r '.[] | [.url // "", .branch // ""] | @tsv' apps.json)
 
 mapfile -t urls < <(jq -r '.[].url | sub("/+$"; "") | sub("\\.git$"; "")' apps.json)
 [[ "${urls[0]}" == https://github.com/frappe/erpnext ]] || err "the first apps.json entry must be https://github.com/frappe/erpnext"
-dups=$(printf '%s\n' "${urls[@]}" | sort | uniq -d)
+# GitHub URLs are case-insensitive.
+dups=$(printf '%s\n' "${urls[@]}" | tr '[:upper:]' '[:lower:]' | sort | uniq -d)
 [[ -z "$dups" ]] || err "apps.json lists more than once: $dups"
 
 erpnext=$(jq -r '.[0].branch' apps.json)
@@ -46,14 +47,16 @@ done
   err "Frappe $FRAPPE_BRANCH and ERPNext $erpnext are different major versions"
 
 # README's version table and base line: the one sanctioned copy of the pins.
-readme_row() { # name version
-  grep -qE "^\| \[$1\]\([^)]*\) \| \`$2\` \|" README.md || err "README.md's table lacks $1 at $2"
+readme_row() { # name version: a row "| [name](url) | `version` |", compared as text
+  awk -v name="| [$1](" -v version="\`$2\` |" '
+    index($0, name) == 1 && index(substr($0, index($0, ") | ") + 4), version) == 1 { found = 1 }
+    END { exit !found }' README.md || err "README.md's table lacks $1 at $2"
 }
 readme_row frappe "$FRAPPE_BRANCH"
 while IFS=$'\t' read -r url branch; do
   name=${url%/}; name=${name%.git}; readme_row "${name##*/}" "$branch"
 done < <(jq -r '.[] | [.url, .branch] | @tsv' apps.json)
-rows=$(grep -cE '^\| \[[a-z_]+\]\([^)]*\) \| `' README.md || true)
+rows=$(grep -cE '^\| \[[^]]+\]\([^)]*\) \| `' README.md || true)
 (( rows == ${#urls[@]} + 1 )) || err "README.md's table has $rows apps, apps.json and Frappe make $(( ${#urls[@]} + 1 ))"
 docker_pin=$(sed -n 's/^# Based on frappe_docker \(v[^ ]*\) .*/\1/p' Containerfile)
 grep -qF "Built on \`frappe/base:$BASE_TAG\` and \`frappe/build:$BUILD_TAG\`" README.md ||
