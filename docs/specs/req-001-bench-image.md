@@ -269,7 +269,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 #### REQ-001-PRS-F013: Pre-publication site test
 
-**Description**: Before publishing, the pipeline SHALL run the built image as frappe_docker's deployment does (MariaDB, Redis, backend, websocket, worker, nginx) and SHALL: create a site with the apps of `sites/apps.txt` in their order; create a site with the newest other main tag and move it to the built image (its `sites/apps.txt`, `bench migrate`, the apps it adds installed); migrate the site; and check on it that the installed apps are those of `sites/apps.txt` in their order, a document prints as PDF, a background job runs, and nginx serves a page, the API, a bundle of each app with assets and the Socket.IO handshake. A failed step SHALL stop the run before the push.
+**Description**: Before publishing, the pipeline SHALL run the built image as frappe_docker's deployment does (MariaDB, Redis, backend, websocket, worker, nginx) and SHALL: create a site with the apps of `sites/apps.txt` in their order; create a site with the newest other main tag and move it to the built image (its `sites/apps.txt`, `bench migrate`, the apps it adds installed); migrate the site; back it up with its files and restore it; and check on it that the installed apps are those of `sites/apps.txt` in their order, a document prints as PDF, a background job runs, and nginx serves a page, the API, a bundle of each app with assets and the Socket.IO handshake. A failed step SHALL stop the run before the push.
 
 **Related URS**: REQ-001-URS-F003
 

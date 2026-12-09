@@ -2,9 +2,9 @@
 # Runs the image as a deployment does and tests a site on it: MariaDB, Redis,
 # backend, websocket, worker and nginx (scripts/site-test.compose.yaml).
 # Creates a site with the apps of sites/apps.txt in its order, migrates it,
-# and runs scripts/site-test-site.py in the backend: installed apps, a
-# printed PDF, a background job, and the answers through nginx (page, API,
-# assets, Socket.IO).
+# backs it up and restores it, and runs scripts/site-test-site.py in the
+# backend: installed apps, a printed PDF, a background job, and the answers
+# through nginx (page, API, assets, Socket.IO).
 # With --from <image>, the site is created with that image (the previous main
 # tag) and then moved to <image> as a user does: the new image's apps.txt,
 # `bench migrate`, and install-app for the apps it adds.
@@ -78,6 +78,19 @@ if [[ -n "$from" ]]; then
     fi
   done
 fi
+
+# What a user does before moving to a new tag (guide, "Move to a new tag"):
+# the image's MariaDB client against the server, and the files.
+step "Back up and restore"
+in_backend bash -ec "
+  bench --site $site backup --with-files
+  dir=sites/$site/private/backups
+  db=\$(ls -t \$dir/*-database.sql.gz | head -1)
+  public=\$(ls -t \$dir/*-files.tar | grep -v private-files | head -1)
+  private=\$(ls -t \$dir/*-private-files.tar | head -1)
+  bench --site $site restore \$db --with-public-files \$public --with-private-files \$private \
+    --db-root-username root --db-root-password admin
+"
 
 step "Start and check"
 compose up -d backend websocket worker frontend
