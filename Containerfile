@@ -15,14 +15,27 @@
 #     check InvalidDefaultArgInFrom is switched off (second line);
 #   - apps.json is mandatory (upstream falls back to Frappe only without it);
 #   - CACHE_BUST (optional upstream) is required and set by the build to the
-#     apps.json checksum, because a changed build secret doesn't invalidate
-#     the BuildKit cache;
+#     inputs' hash (scripts/bench-hash.sh), because a changed build secret
+#     doesn't invalidate the BuildKit cache, and neither does BENCH_BUILD;
 #   - `bench init` without --verbose: it logged every file yarn copies,
 #     thousands of lines per build; put it back for a run to debug a failing
 #     install;
 #   - rewrites sites/apps.txt in install order: frappe, then the apps.json
-#     apps in their order (bench writes the directory listing order), failing
-#     when apps/ holds anything else;
+#     apps in their order (bench writes the directory listing order). An
+#     app's name is that of the directory bench cloned its URL into (bench
+#     names it after the Python package, not the repository); fails when
+#     apps/ holds a clone of anything else;
+#   - removes the node_modules of the frontends inside the apps (Frappe's
+#     flow, studio and island-toolchain, ERPNext's islands and banking): only
+#     their build used them, about 1.6 GB. Each app's own node_modules stays:
+#     the Socket.IO server, the Website Theme compiler and the browser's
+#     /assets/<app>/node_modules load from it. Frappe Studio can't build the
+#     bundle of a published Studio app (Publish logs a build error; migrate
+#     passes). To use Studio, skip -path "*/studio/frontend/node_modules"
+#     below and in the smoke test's check (about 360 MB);
+#   - moves sites/assets to assets/ in the builder (upstream copies it in
+#     the final stage, which stores the assets twice);
+#   - installs Debian's pending updates on top of frappe/base (ADR-003);
 #   - installs Ghostscript (PDF/A-3 for the e-invoice apps' ZUGFeRD PDFs);
 #   - ends with the bench: no VOLUME, because an image built on it still
 #     writes to sites/ (a VOLUME would discard that), and no ENTRYPOINT or CMD,
@@ -55,13 +68,20 @@ RUN --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=0
     /home/frappe/frappe-bench && \
   cd /home/frappe/frappe-bench && \
   echo "{}" > sites/common_site_config.json && \
-  find apps -mindepth 1 -path "*/.git" | xargs rm -fr && \
-  env/bin/python -c 'import json, pathlib; \
-names = ["frappe"] + [a["url"].rstrip("/").removesuffix(".git").rsplit("/", 1)[-1] for a in json.load(open("/opt/frappe/apps.json"))]; \
-dirs = sorted(p.name for p in pathlib.Path("apps").iterdir() if p.is_dir()); \
-assert sorted(names) == dirs, f"apps.json {names} vs apps/ {dirs}"; \
-pathlib.Path("sites/apps.txt").write_text("\n".join(names) + "\n")' && \
+  env/bin/python -c 'import json, os, pathlib, subprocess; \
+norm = lambda u: u.strip().rstrip("/").removesuffix(".git").lower(); \
+remote = lambda d: subprocess.run(["git", "-C", str(d), "remote", "get-url", "upstream"], capture_output=True, text=True, check=True).stdout; \
+clones = {norm(remote(d)): d.name for d in pathlib.Path("apps").iterdir() if d.is_dir()}; \
+urls = [norm(os.environ["FRAPPE_PATH"])] + [norm(a["url"]) for a in json.load(open("/opt/frappe/apps.json"))]; \
+assert sorted(urls) == sorted(clones), f"FRAPPE_PATH and apps.json {urls} vs the clones in apps/ {sorted(clones)}"; \
+pathlib.Path("sites/apps.txt").write_text("\n".join(clones[u] for u in urls) + "\n")' && \
   cat sites/apps.txt && \
+  find apps -mindepth 1 -path "*/.git" | xargs rm -fr && \
+  for app in apps/*/; do \
+    find "$app" -path "${app}node_modules" -prune -o \
+      -type d -name node_modules -prune -exec rm -rf {} + ; \
+  done && \
+  mv sites/assets assets && \
   chmod -R g=u /home/frappe/frappe-bench
 
 FROM frappe/base:${BASE_TAG}@${BASE_DIGEST} AS bench
@@ -72,11 +92,15 @@ COPY --from=builder --chown=frappe:0 /home/frappe/frappe-bench /home/frappe/frap
 
 WORKDIR /home/frappe/frappe-bench
 
-RUN chmod g=u /home/frappe/frappe-bench && \
-  cp -r /home/frappe/frappe-bench/sites/assets /home/frappe/frappe-bench/assets && \
-  rm -rf /home/frappe/frappe-bench/sites/assets
+RUN chmod g=u /home/frappe/frappe-bench
 
 USER root
+# Debian's pending updates on top of frappe/base, in a layer of their own: the
+# OS packages are as current as the day of the build (ADR-003).
+RUN apt-get update && \
+  DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends && \
+  rm -rf /var/lib/apt/lists/*
+
 # Ghostscript (with its bundled srgb.icc): eu_einvoice converts invoice PDFs to
 # PDF/A-3 before embedding the XML (ZUGFeRD). Without it the app falls back to
 # a plain PDF, which strict validators reject.

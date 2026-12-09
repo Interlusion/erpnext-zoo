@@ -45,7 +45,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 ## Terms
 
-- **Inputs**: the files that determine the image's content: `apps.json`, the settings in `build.env`, the `Containerfile` without comments, and `resources/` (canonical list: `scripts/bench-hash.sh`). Workflows, checks and docs are not inputs.
+- **Inputs**: the files that determine the image's content: `apps.json`, the settings in `build.env`, the `Containerfile` (without comments, with its parser directives), `scripts/build.sh` (without comments) and `resources/` (canonical list: `scripts/bench-hash.sh`). Workflows, checks and docs are not inputs.
 - **Published**: pushed to `ghcr.io/interlusion/erpnext-zoo`.
 - **Main tag**: a tag published from the main line, `<ERPNext version>-<hash>`; **pull-request tag**: `pr-<ERPNext version>-<hash>`.
 
@@ -65,9 +65,9 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 #### REQ-001-URS-F003: Verified before publication
 
-**Description**: An image SHALL be verified before it is published: the app set and versions, the install order, the framework's requirements, the tools of frappe_docker's layered image, and PDF/A-3 conversion.
+**Description**: An image SHALL be verified before it is published: the app set and versions, the install order, the framework's requirements, the tools of frappe_docker's layered image, PDF/A-3 conversion, and a site with every app, created afresh and moved from the previous main tag, that serves pages and runs jobs.
 
-**Related User Stories**: REQ-001-P1-2 | **Rationale**: A build can succeed and still produce an image with a missing app, a stale version or a broken dependency.
+**Related User Stories**: REQ-001-P1-2 | **Rationale**: A build can succeed and still produce an image with a missing app, a stale version or a broken dependency; an app's install hook or patch fails only on a site.
 
 #### REQ-001-URS-F004: Publication
 
@@ -77,7 +77,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 #### REQ-001-URS-F005: Upstream release notice
 
-**Description**: At least once a week the maintainer SHALL be notified when an update is due (an app other than ERPNext has a newer release, or the ERPNext pin is older than 30 days and a newer release exists) or when the lookup failed; all newer releases within the pinned major versions SHALL be listed in one place.
+**Description**: At least once a week the maintainer SHALL be notified when an update is due (an app other than ERPNext has a newer release, or the ERPNext pin is older than 30 days and a newer release exists) or when the lookup failed; all newer releases within the pinned major versions SHALL be listed in one place, and what is due SHALL be proposed as a change that can be reviewed and merged.
 
 **Related User Stories**: REQ-001-P1-3 | **Rationale**: No dependency bot covers Frappe, ERPNext, Frappe apps, the frappe base images or frappe_docker, and ERPNext releases too often to notify on every release.
 
@@ -141,8 +141,8 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 **Definition of Done**:
 - Each violation fails with a message naming the entry.
-- Verification: test.
-- Evidence: `scripts/check-pins.sh` output.
+- Verification: test (`tests/scripts.sh`, one case per violation).
+- Evidence: `scripts/check-pins.sh` output; `tests/scripts.sh` output in the check job.
 
 #### REQ-001-PRS-F002: Tag from the inputs
 
@@ -151,9 +151,9 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 **Related URS**: REQ-001-URS-F002
 
 **Definition of Done**:
-- Changing an app pin, a `build.env` setting, a non-comment line of the `Containerfile` or a file in `resources/` changes the tag; changing a comment, a doc, a check or a workflow doesn't.
-- Verification: test.
-- Evidence: `scripts/bench-hash.sh --tag` output before and after each change.
+- Changing an app pin, a `build.env` setting, a non-comment line or parser directive of the `Containerfile`, a non-comment line of `scripts/build.sh` or a file in `resources/` changes the tag; changing a comment, a doc, a check or a workflow doesn't.
+- Verification: test (`tests/scripts.sh`).
+- Evidence: `tests/scripts.sh` output in the check job.
 
 #### REQ-001-PRS-F003: Published tags are never replaced
 
@@ -163,19 +163,20 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 **Definition of Done**:
 - A tag that exists, or a lookup that fails, never leads to a push.
-- Verification: test (lookup of an existing tag, a missing tag and without registry access) and inspection of a main-line run for a published tag.
-- Evidence: `scripts/tag-status.sh` output; run logs.
+- Verification: test (`tests/scripts.sh`: lookup of an existing tag, a missing tag and a failing registry) and inspection of a main-line run for a published tag.
+- Evidence: `tests/scripts.sh` output; run logs.
 
 #### REQ-001-PRS-F004: Pre-publication smoke test
 
-**Description**: Before publishing, the pipeline SHALL run the built image and check: every app is installed, importable and at its pinned version; `sites/apps.txt` lists frappe and the apps of `apps.json` in their order; the framework's requirements hold (REQ-001-PRS-NF001); the user has uid 1000; the bench, `sites/`, `sites/apps.txt` and frappe's app belong to group 0 with the owner's rights; the baked assets, `env/bin/gunicorn`, `apps/frappe/socketio.js`, the entrypoint and start scripts exist; `bench`, `node`, `nginx-entrypoint.sh`, `wait-for-it`, `jq`, `mariadb` and `gs` are on the PATH; a PDF/A-3 conversion succeeds (REQ-001-PRS-F007). A failed check SHALL stop the run before the push.
+**Description**: Before publishing, the pipeline SHALL run the built image and check: every app is installed, importable and at its pinned version; `sites/apps.txt` lists frappe and the apps of `apps.json` in their order; the framework's requirements hold (REQ-001-PRS-NF001), and so do those of every other installed package; the user has uid 1000; the bench, `sites/`, `sites/apps.txt` and frappe's app belong to group 0 with the owner's rights; the baked assets, `env/bin/gunicorn`, `apps/frappe/socketio.js` with its Node packages, the entrypoint and start scripts exist, and no frontend inside an app keeps its `node_modules`; `bench`, `node`, `nginx-entrypoint.sh`, `wait-for-it`, `jq`, `mariadb` and `gs` are on the PATH; frappe/base's Chromium headless shell runs; a PDF/A-3 conversion succeeds (REQ-001-PRS-F007). A failed check SHALL stop the run before the push.
 
 **Related URS**: REQ-001-URS-F003
 
 **Definition of Done**:
 - The smoke test prints one line per check and exits non-zero on any failure.
-- Verification: test (against a passing and a deliberately broken image).
+- Verification: test (against the built image, and against it with an app removed from `sites/apps.txt`, which must fail).
 - Evidence: smoke-test output in the build log.
+- A pull request that changes the smoke or site test but not the inputs runs them on the published image.
 
 #### REQ-001-PRS-F005: Publication rules
 
@@ -196,8 +197,19 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 **Definition of Done**:
 - An outdated app pin fails the job; an ERPNext pin younger than 30 days with a newer release passes and is listed; an ERPNext pin older than 30 days fails; blocked network access fails.
-- Verification: test.
-- Evidence: `scripts/check-updates.sh --fail` exit codes for the four cases; the issue on GitHub.
+- Verification: test (`tests/scripts.sh`, with stubbed lookups).
+- Evidence: `tests/scripts.sh` output; the issue on GitHub.
+
+#### REQ-001-PRS-F014: Bump pull request
+
+**Description**: When an update is due, the weekly job SHALL open or refresh one pull request from a fixed branch that bumps each due app to its latest release within the major version and a due ERPNext together with the Frappe release its official image was built with, the base images of that Frappe release by digest and `BENCH_BUILD` 1, with the README's table; and SHALL start the build and tests on it. It SHALL NOT overwrite a commit on that branch that it didn't make, and SHALL NOT bump ERPNext when that Frappe release can't be found.
+
+**Related URS**: REQ-001-URS-F005
+
+**Definition of Done**:
+- The bumped inputs pass `scripts/check-pins.sh`; an ERPNext without a known Frappe release stays and is named in the report; nothing due changes nothing.
+- Verification: test (`tests/scripts.sh`, with stubbed registries) and inspection of one pull request.
+- Evidence: `tests/scripts.sh` output; the pull request.
 
 #### REQ-001-PRS-F007: PDF/A conversion available
 
@@ -217,9 +229,9 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 **Related URS**: REQ-001-URS-F007
 
 **Definition of Done**:
-- `gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> --owner Interlusion` succeeds, with and without `--predicate-type https://cyclonedx.org/bom`.
-- Verification: test on a published tag.
-- Evidence: the command's output.
+- `gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> --repo Interlusion/erpnext-zoo --source-ref refs/heads/main` succeeds for a main tag, with and without `--predicate-type https://cyclonedx.org/bom`.
+- Verification: test, run by the pipeline on every pushed digest right after signing.
+- Evidence: the attest job's log.
 
 #### REQ-001-PRS-F009: Vulnerability scan
 
@@ -251,20 +263,31 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 **Definition of Done**:
 - An old `pr-` image, its `sha256-<digest>` referrers index and the attestations it lists are deleted; a younger `pr-` image, a version with a main tag and attestations a kept index lists stay; a failed manifest lookup deletes nothing.
-- Verification: test (with a stubbed packages API) and inspection of one scheduled run.
-- Evidence: `scripts/delete-pr-images.sh` output; the Cleanup run log.
+- Verification: test (`tests/scripts.sh`, with a stubbed packages API) and inspection of one scheduled run.
+- Evidence: `tests/scripts.sh` output; the Cleanup run log.
 
 #### REQ-001-PRS-F012: Releases
 
-**Description**: The pipeline SHALL create a GitHub release for every published main tag, named like it, on the commit the image was built from, with notes generated from the inputs: the image reference with digest, the attestation check, the versions changed since the previous release, and the merged pull requests. It SHALL create none for a `pr-` tag and leave an existing release unchanged.
+**Description**: The pipeline SHALL create a GitHub release for every published main tag, named like it, on the commit the image was built from, with notes generated from the inputs: the image reference with digest, the attestation check, the versions changed since the previous release, and the merged pull requests. Every main-line run SHALL create the release of each published main tag that has none. It SHALL create none for a `pr-` tag, leave an existing release unchanged, and mark only the release of the main line's current inputs as the latest.
 
 **Related URS**: REQ-001-URS-F009
 
 **Definition of Done**:
-- A main run that publishes a tag creates its release; a later main run without a new image creates the release of a published tag that has none and changes nothing otherwise; a pull request creates none.
+- A main run that publishes a tag creates its release; a later main run creates the release of every published main tag that has none, also of an older one, without marking it latest, and changes nothing otherwise; a pull request creates none.
 - The notes list exactly the pins that differ between the two releases' commits.
-- Verification: test (`scripts/release.sh --dry-run`) and inspection of one release.
-- Evidence: the dry-run output; the Releases page.
+- Verification: test (`tests/scripts.sh`: `scripts/release.sh --dry-run` with a stubbed registry) and inspection of one release.
+- Evidence: `tests/scripts.sh` output; the Releases page.
+
+#### REQ-001-PRS-F013: Pre-publication site test
+
+**Description**: Before publishing, the pipeline SHALL run the built image as frappe_docker's deployment does (MariaDB, Redis, backend, websocket, worker, nginx) and SHALL: create a site with the apps of `sites/apps.txt` in their order; create a site with the newest other main tag and move it to the built image (its `sites/apps.txt`, `bench migrate`, the apps it adds installed); migrate the site; back it up with its files and restore it; and check on it that the installed apps are those of `sites/apps.txt` in their order, a document prints as PDF with the site's default generator and the image's Chromium (`chromium_path`, as frappe_docker's configurator sets it) without Frappe downloading one, a Website Theme compiles, a background job runs, and nginx serves a page, the API, a bundle of each app with assets and the Socket.IO handshake. A failed step SHALL stop the run before the push.
+
+**Related URS**: REQ-001-URS-F003
+
+**Definition of Done**:
+- `scripts/site-test.sh` prints one line per check, the services' logs on failure, and exits non-zero on any failure.
+- Verification: test.
+- Evidence: site-test output in the build log.
 
 ## PRS — Non-Functional
 
@@ -306,10 +329,11 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 - `scripts/check-pins.sh` rejects every kind of loose pin and a README table that differs from the inputs.
 - The tag changes with every input and with nothing else.
 - No run pushes a tag that exists or that it couldn't look up; forks never push.
-- The smoke test fails on a missing app, a wrong version, a broken Frappe requirement, a missing tool or a failed PDF/A-3 conversion.
+- The smoke test fails on a missing app, a wrong version, a broken requirement of Frappe or another package, a missing tool or a failed PDF/A-3 conversion.
+- No image is published whose site can't be created, migrated from the previous main tag, printed from or served.
 - Every published tag verifies with `gh attestation verify`, for provenance and SBOM.
 - Code scanning shows current findings for the main line.
-- The weekly report lists every newer release and fails only when an update is due or a lookup failed.
+- The weekly report lists every newer release and fails only when an update is due or a lookup failed; what is due arrives as one pull request.
 - Pull-request tags older than 30 days are deleted with their attestations; main tags never.
 - Every main tag has a release with generated notes; `pr-` tags have none.
 
@@ -321,4 +345,5 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 ## Open Questions
 
-- Should the build install Debian's security updates on top of `frappe/base` ([ADR-003](../arc42/adr/ADR-003-scanned-attested-rebuilt-on-demand.md), Alternative 3)?
+None.
+

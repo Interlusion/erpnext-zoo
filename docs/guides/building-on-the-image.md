@@ -8,8 +8,11 @@ Take a main tag (`<ERPNext version>-<hash>`, never a `pr-` tag outside a test) a
 
 ```bash
 docker buildx imagetools inspect ghcr.io/interlusion/erpnext-zoo:<tag>
-gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> --owner Interlusion
+gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> \
+  --repo Interlusion/erpnext-zoo --source-ref refs/heads/main
 ```
+
+The SBOM is checked the same way ([README, "Verifying"](../../README.md#verifying)).
 
 Refer to it as `ghcr.io/interlusion/erpnext-zoo:<tag>@sha256:<digest>`. A tag is never overwritten ([ADR-001](../arc42/adr/ADR-001-tags-from-the-inputs.md)), but the digest also protects you against a registry that serves something else.
 
@@ -19,8 +22,8 @@ Refer to it as `ghcr.io/interlusion/erpnext-zoo:<tag>@sha256:<digest>`. A tag is
 - `env/`: the Python virtualenv with Frappe and every app; `apps/`: their code, without `.git`.
 - `sites/apps.txt`: frappe, then the apps of `apps.json` in its order, the order to install them on a site. `sites/common_site_config.json` is `{}`.
 - `assets/`: the built web assets. `sites/assets` is gone; the entrypoint links it to `assets/` at container start, so a `sites` volume never keeps stale assets.
-- `/usr/local/bin/entrypoint.sh` and `start.sh` (frappe_docker's, unchanged), Ghostscript, and what `frappe/base` brings (Node, nginx's entrypoint, `wait-for-it`, `jq`, the MariaDB client).
-- Labels: `io.github.interlusion.erpnext-zoo.apps` (the apps with their pins), `io.github.interlusion.erpnext-zoo.inputs` (the inputs' hash), `org.opencontainers.image.revision` (the commit). Your image inherits them.
+- `/usr/local/bin/entrypoint.sh` and `start.sh` (frappe_docker's, unchanged), Ghostscript, and what `frappe/base` brings (Node, nginx's entrypoint, `wait-for-it`, `jq`, the MariaDB client, Chromium's headless shell at `/usr/lib/chromium/chromium-headless-shell`).
+- Labels: `io.github.interlusion.erpnext-zoo.apps` (the apps with their pins), `io.github.interlusion.erpnext-zoo.inputs` (the inputs' hash), `org.opencontainers.image.revision` (the commit), `org.opencontainers.image.base.name` and `.base.digest` (the `frappe/base` it was built on), and the OCI `source`, `url`, `title`, `description` and `version`. Your image inherits them; set your own `title`, `description`, `version` and `url`.
 
 It declares no `VOLUME`, `ENTRYPOINT` or `CMD`: those come last in your image.
 
@@ -46,7 +49,7 @@ RUN env/bin/python -m pip install --quiet --no-cache-dir -e apps/my_app && \
 - **Translations:** `bench compile-po-to-mo` writes into `sites/assets`, so link it to `assets/` for that step, as the entrypoint does at runtime.
 - **Group rights:** files a `RUN` step creates belong to `frappe` without group write; give them `g=u` (for example `find … -newer <marker> -exec chmod g=u {} +`) if the image runs under an arbitrary uid.
 
-An app with web assets needs `bench build`, and with it the toolchain of `frappe/build`, which this image doesn't have. Put such an app into `apps.json` of your own build of this repository instead.
+An app with web assets needs `bench build`, and with it the toolchain of `frappe/build` and the Node packages of the apps' frontends, which this image doesn't have (the `Containerfile` header lists what it removes). Put such an app into `apps.json` of your own build of this repository instead. For the same reason Frappe Studio can't build the bundle of an app published from it: Publish logs a build error, `bench migrate` still passes. The `Containerfile` header says how to keep Studio's packages.
 
 ## 4. Finish the image
 
@@ -65,7 +68,23 @@ CMD ["start.sh"]
 
 ## 5. Run it
 
-As frappe_docker's images: the same image runs as backend (`start.sh`, gunicorn on port 8000), websocket (`node apps/frappe/socketio.js`), workers (`bench worker --queue …`) and scheduler (`bench schedule`), next to MariaDB, Redis or Valkey and nginx. Creating a site and installing apps on it is your deployment's job: install the apps in the order of `sites/apps.txt`. frappe_docker's docs cover the setup.
+As frappe_docker's images: the same image runs as backend (`start.sh`, gunicorn on port 8000), websocket (`node apps/frappe/socketio.js`), workers (`bench worker --queue …`) and scheduler (`bench schedule`), next to MariaDB, Redis or Valkey and nginx. Creating a site and installing apps on it is your deployment's job: install the apps in the order of `sites/apps.txt`. frappe_docker's docs cover the setup; CI runs such a stack on every image (`scripts/site-test.compose.yaml`).
+
+**PDFs.** Frappe v16 prints PDFs with Chrome by default (Print Settings, PDF Generator; wkhtmltopdf is deprecated and goes in v17). Point it at the image's Chromium, as frappe_docker's configurator does: `bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell`. Without `chromium_path`, Frappe downloads a Chromium of its own into the bench at the first print, in every container that prints, from the internet; in CI that Chromium did not start, and printing failed.
+
+**Flow server.** From v16.60, Frappe's agent module Flow talks to one server per bench over the socket `flow-server/flow.sock` in the bench; without it Flow answers "flow server unreachable". By default (`flow_server_manager` unset or `local` in `common_site_config.json`) Frappe starts that server itself, in whichever container runs `bench new-site`, `bench migrate` or `bench flow-server start`, and it ends with that container. To run it for good, give it a service of its own with the command `bench flow-server serve` and the environment `FLOW_SERVER_MANAGER=supervisor` (Frappe's own process definition in its `pyproject.toml`); its first start sets `flow_server_manager: supervisor` for the bench, and Frappe stops starting servers itself. The web server and the workers reach the socket only when they share `/home/frappe/frappe-bench/flow-server` with it, a volume of its own, all as uid 1000. Without Flow in use, none of this is needed.
+
+## 6. Move to a new tag
+
+A new tag can bring database patches, which `bench migrate` applies and can't take back.
+
+1. **Read the releases** between your tag and the new one ([releases](https://github.com/Interlusion/erpnext-zoo/releases): the versions that changed), and the release notes of the apps that changed.
+2. **Build and test your image** on the new tag, on a copy of a site restored from a backup, before production.
+3. **Back up** each site in a backend container, with its files: `bench --site <site> backup --with-files`. Copy the backup out of the `sites` volume (`sites/<site>/private/backups/`), together with `sites/<site>/site_config.json`: its `encryption_key` decrypts the stored passwords, and a restore without it loses them.
+4. **Switch**: `bench --site <site> set-maintenance-mode on`, stop the workers and the scheduler, start every service on the new image, then run `bench --site <site> migrate` once, in one container. An app the new image adds: `bench --site <site> install-app <app>`, in the order of `sites/apps.txt`; an app it drops: `uninstall-app` with the old image, before the switch. Then `set-maintenance-mode off`.
+5. **Back out** by restoring, not by starting the old image: a migrated database doesn't fit the old code. Start the old image and `bench --site <site> restore <database backup> --with-public-files <…> --with-private-files <…>`.
+
+CI moves a site from the previous main tag to each new image before publishing it ([REQ-001-PRS-F013](../specs/req-001-bench-image.md)), with every app but without your data and apps; step 2 is still yours.
 
 ## References
 

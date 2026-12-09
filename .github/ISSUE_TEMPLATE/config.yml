@@ -1,0 +1,10 @@
+# Where reports go. The image is built for our own use (ADR-004): issues are
+# read, not committed to.
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/Interlusion/erpnext-zoo/security/advisories/new
+    about: Privately, through GitHub's vulnerability reporting (SECURITY.md), not as an issue.
+  - name: A bug in Frappe, ERPNext or one of the apps
+    url: https://github.com/Interlusion/erpnext-zoo#whats-in-it
+    about: Belongs to the app's own repository; the README's table links each one.

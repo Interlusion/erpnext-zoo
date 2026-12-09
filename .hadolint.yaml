@@ -1,0 +1,14 @@
+# hadolint (scripts/lint.sh) on the Containerfile. Ignored, each for a reason:
+ignored:
+  # `cd`, `find | xargs rm` and `cp -r` in the bench RUN are frappe_docker's
+  # layered Containerfile, which this one follows (its header lists the
+  # deviations); a pipe failing there fails the asserted steps after it.
+  - DL3003
+  - DL4006
+  - SC2038
+  - SC2336
+  # apt versions are not pinned: Debian drops old versions from its mirror
+  # (ADR-003, Alternative 4).
+  - DL3008
+  # USER frappe, as upstream: the user exists in frappe/base.
+  - DL3066

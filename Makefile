@@ -3,18 +3,17 @@ SHELL := /bin/bash
 IMAGE ?= ghcr.io/interlusion/erpnext-zoo
 TAG := $(shell scripts/bench-hash.sh --tag)
 
-.PHONY: check lint tag updates pin-bases build smoke-test help
+.PHONY: check lint tag updates pin-bases build smoke-test site-test help
 
-## check: what CI's check job runs, except the registry lookup (pins, linters, links)
+## check: what CI's check job runs, except the registry lookup (pins, linters, links, vendored files, the scripts' tests)
 check: lint
 	scripts/check-pins.sh
+	scripts/check-vendored.sh
+	tests/scripts.sh
 
-## lint: actionlint, shellcheck, a Python 3.14 syntax check and the Markdown links (in containers)
+## lint: actionlint, zizmor, shellcheck, hadolint, a Python 3.14 syntax check, the Markdown links and gitleaks (in pinned containers, tools/Dockerfile)
 lint:
-	docker run --rm -v "$(CURDIR)":/repo:ro -w /repo rhysd/actionlint:1.7.12 -color
-	docker run --rm -v "$(CURDIR)":/w:ro -w /w koalaman/shellcheck:v0.12.0 scripts/*.sh resources/*.sh
-	docker run --rm -v "$(CURDIR)":/w:ro -w /w python:3.14.11-slim scripts/compile-py.sh
-	scripts/check-links.sh
+	scripts/lint.sh
 
 ## tag: print the image tag of the current inputs
 tag:
@@ -37,6 +36,10 @@ build: check
 ## smoke-test: test a locally built image
 smoke-test:
 	scripts/smoke-test.sh $(IMAGE):$(TAG)
+
+## site-test: run a site on a locally built image (needs docker compose; amd64)
+site-test:
+	scripts/site-test.sh $(IMAGE):$(TAG)
 
 ## help: list the targets
 help:

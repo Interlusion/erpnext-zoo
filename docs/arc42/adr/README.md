@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-Decisions about how the erpnext-zoo image is built, tagged and published. New ADRs: highest number + 1, in the format of ADR-001 (`loxy-skills:managing-docs`). Agent-drafted ADRs say so under Author.
+Decisions about how the erpnext-zoo image is built, tagged and published. New ADRs: highest number + 1, in the format of ADR-001 ([AGENTS.md](../../../AGENTS.md#docs)). Agent-drafted ADRs say so under Author.
 
 | ADR | Title | Status | Date |
 |:----|:------|:-------|:-----|

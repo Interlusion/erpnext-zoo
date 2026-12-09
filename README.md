@@ -51,28 +51,34 @@ It runs as frappe_docker's images do (backend, websocket, workers, scheduler; [f
 
 ## Verifying
 
-Each main and pull-request tag is published with a provenance attestation and a CycloneDX SBOM, signed through GitHub's artifact attestations:
+No tag is published untested: CI runs a smoke test of the image and a site test, a site with every app created afresh and moved from the previous main tag, migrated, printed from and served through nginx ([REQ-001](docs/specs/req-001-bench-image.md), PRS-F004 and PRS-F013).
+
+Each main and pull-request tag is published with a provenance attestation and a CycloneDX SBOM, signed through GitHub's artifact attestations. For a main tag:
 
 ```bash
-gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> --owner Interlusion
-gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> --owner Interlusion \
+gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> \
+  --repo Interlusion/erpnext-zoo --source-ref refs/heads/main
+gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> \
+  --repo Interlusion/erpnext-zoo --source-ref refs/heads/main \
   --predicate-type https://cyclonedx.org/bom
 ```
+
+`--repo` accepts only attestations signed by this repository's workflows, `--source-ref` only those of a build of main; leave it out for a `pr-` tag. CI runs the same check right after signing.
 
 Known vulnerabilities of the image are in the repository's code scanning, from the build and from a weekly scan of main's image.
 
 ## Updates
 
-`updates.yml` runs every Monday and keeps one issue, "Upstream updates available", with every newer release within the pinned major versions. The run fails when an app other than ERPNext has a newer release, when the ERPNext pin is older than 30 days and a newer one exists, or when a lookup failed. Frappe, the base images and frappe_docker follow ERPNext and are only listed.
+`updates.yml` runs every Monday and keeps one issue, "Upstream updates available", with every newer release within the pinned major versions. An update is due when an app other than ERPNext has a newer release, or when the ERPNext pin is older than 30 days and a newer one exists; the run fails then, and when a lookup failed. Frappe, the base images and frappe_docker follow ERPNext and are only listed.
 
-Updating ERPNext:
+When something is due, the same run opens or refreshes one pull request from the branch `update/pins` with the due bumps (`scripts/check-updates.sh --write`, also by hand) and starts Build on it. It never overwrites a commit of yours on that branch. For a `pr-` image, close and reopen the pull request: one opened by the workflow starts no `pull_request` run. Opening it needs the repository setting "Allow GitHub Actions to create and approve pull requests".
 
-1. Pick the ERPNext release and the Frappe release it was built with: the frappe_docker release run pushes `frappe/erpnext:<erpnext version>` together with `frappe/base:<frappe version>` and `frappe/build:<frappe version>`; compare their push times on Docker Hub.
-2. Set the erpnext tag in `apps.json`. In `build.env`, set `FRAPPE_BRANCH`, `BASE_TAG` and `BUILD_TAG` to the Frappe tag and `BENCH_BUILD` to 1; then `make pin-bases` writes the digests.
-3. Check each app for a release that supports the new version.
-4. If the issue lists a newer frappe_docker, compare its `images/layered/Containerfile` and `resources/core/` with the release named in the `Containerfile` header: take over what changed, re-vendor `resources/`, and name the new release in the header.
+An ERPNext bump takes the Frappe release its official image `frappe/erpnext:<version>` was built with (the build argument `FRAPPE_BRANCH` in that image's provenance), sets `FRAPPE_BRANCH`, `BASE_TAG` and `BUILD_TAG` to it and `BENCH_BUILD` to 1, and writes the base images' digests (`make pin-bases`). Before merging:
 
-A rebuild for a security fix without a pin change: raise `BENCH_BUILD` by one. The apps' Python and Node dependencies and Ghostscript are resolved again; the OS packages of `frappe/base` change only with its pin.
+1. Check each app's release notes, and that every app has a release that supports the new ERPNext.
+2. If the issue lists a newer frappe_docker, compare its `images/layered/Containerfile` and `resources/core/` with the release named in the `Containerfile` header: take over what changed, re-vendor `resources/`, and name the new release in the header. The bump doesn't do this.
+
+A rebuild for a security fix without a pin change: raise `BENCH_BUILD` by one. The apps' Python and Node dependencies, Debian's updates on top of `frappe/base` and Ghostscript are resolved again.
 
 Commands: `make help`. `make check` runs CI's checks; `make build` needs an amd64 host, CI is the normal path.
 

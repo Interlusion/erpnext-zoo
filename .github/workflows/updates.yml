@@ -3,9 +3,12 @@ name: Upstream updates
 # Weekly: lists newer releases of Frappe, ERPNext, each app in apps.json,
 # the frappe/base + frappe/build images and frappe_docker (same major only),
 # and keeps one open issue "Upstream updates available" with the table
-# (closed when everything is current). The run fails only when an update is due or a lookup failed, so
-# GitHub's failed-run email means "act now" (policy in scripts/check-updates.sh
-# and README, "Updates").
+# (closed when everything is current). When an update is due, it also opens
+# or refreshes one pull request from the branch update/pins with the due
+# bumps (scripts/check-updates.sh --write) and starts Build on it.
+# The run fails only when an update is due or a lookup failed, so GitHub's
+# failed-run email means "act now" (policy in scripts/check-updates.sh and
+# README, "Updates").
 
 on:
   schedule:
@@ -14,23 +17,38 @@ on:
 
 permissions:
   contents: read
-  issues: write
+
+concurrency:
+  group: updates
+
+env:
+  TITLE: Upstream updates available
+  BRANCH: update/pins
 
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
 
       - name: Check for newer releases
+        id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TITLE: Upstream updates available
         run: |
           rc=0
-          scripts/check-updates.sh --fail > report.md || rc=$?
+          scripts/check-updates.sh --fail --write > report.md || rc=$?
           cat report.md
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
           number=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
           if [ "$rc" -ne 2 ] && grep -q '| update' report.md; then
             if [ -n "$number" ]; then
@@ -41,4 +59,49 @@ jobs:
           elif [ "$rc" -eq 0 ] && [ -n "$number" ]; then
             gh issue close "$number" --comment "All pins are current."
           fi
-          exit "$rc"
+
+      # The bump goes to update/pins, force-pushed, but only while every
+      # commit there is this workflow's: a maintainer's fix on the branch is
+      # never overwritten. A pull request opened with GITHUB_TOKEN starts no
+      # workflow, so Build is started on the branch by hand; it builds and
+      # tests without pushing. Close and reopen the pull request for a pr-
+      # image.
+      - name: Pull request
+        if: steps.check.outputs.rc == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet; then
+            echo "Nothing due can be bumped automatically; see the issue."
+            exit 0
+          fi
+          scripts/check-pins.sh
+          bot="41898282+github-actions[bot]@users.noreply.github.com"
+          if git rev-parse --verify --quiet "origin/$BRANCH" >/dev/null &&
+            grep -qvxF "$bot" <<<"$(git log --format=%ae "origin/main..origin/$BRANCH")"; then
+            echo "::warning::$BRANCH has commits by others; not overwriting it."
+            exit 0
+          fi
+          subject="feat(image): $(sed -n 's/^- \([^ ]*\) [^ ]* → \([^ ,]*\).*/\1 \2/p' report.md | paste -sd, - | sed 's/,/, /g')"
+          git switch --quiet -C "$BRANCH"
+          git add apps.json build.env README.md
+          git -c user.name="github-actions[bot]" -c user.email="$bot" commit --quiet \
+            -m "$subject" -m "$(sed -n '/^Bumped:$/,$p' report.md)"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push --force --quiet origin "HEAD:refs/heads/$BRANCH"
+          { echo "Opened by the weekly update check (\`scripts/check-updates.sh --write\`)."
+            echo; cat report.md
+            echo; echo "Check the apps' release notes and frappe_docker's recipe (README, \"Updates\") before merging."
+          } > body.md
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$subject" --body-file body.md
+          else
+            gh pr create --base main --head "$BRANCH" --title "$subject" --body-file body.md
+          fi
+          gh workflow run build.yml --ref "$BRANCH"
+
+      - name: Result
+        env:
+          RC: ${{ steps.check.outputs.rc }}
+        run: exit "$RC"

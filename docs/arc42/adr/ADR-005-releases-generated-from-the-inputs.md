@@ -15,7 +15,7 @@ A builder of an image on this one can't see from outside what changed between tw
 1. **Every main tag gets a GitHub release**, created by the Build workflow on main after the push (`scripts/release.sh`). `pr-` tags get none.
 2. **The release and its git tag carry the image tag's name** and point at the commit the image was built from (its label `org.opencontainers.image.revision`).
 3. **The notes are generated, not written**: the image reference with digest, the attestation check, the versions that changed since the previous release (from `apps.json`, `build.env` and the `Containerfile` header of both commits), and the merged pull requests (GitHub's generated notes).
-4. **The job runs on every main run that passed its check**, also when nothing was built: a published tag without a release gets one, a tag with a release is left alone.
+4. **The job runs on every main run that passed its check**, also when nothing was built: every published main tag without a release gets one (also an older tag whose release job failed), a tag with a release is left alone. Only the release of the current inputs is marked latest.
 5. **No `CHANGELOG.md`.**
 
 ## Alternatives Considered

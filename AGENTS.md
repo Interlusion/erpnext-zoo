@@ -26,8 +26,8 @@ which apps are in `apps.json`. `README.md` explains tags, use and updates.
 - **Base images** are pinned by digest: after changing `BASE_TAG` or
   `BUILD_TAG`, run `make pin-bases`.
 - `resources/*.sh` are vendored unchanged from the frappe_docker release
-  named in the `Containerfile` header. Don't edit them; re-vendor from a newer
-  release.
+  named in the `Containerfile` header (`scripts/check-vendored.sh` compares
+  them). Don't edit them; re-vendor from a newer release.
 - **Actions are pinned by commit SHA** with the version as a comment;
   Dependabot updates them.
 
@@ -35,13 +35,21 @@ which apps are in `apps.json`. `README.md` explains tags, use and updates.
 
 - `make help` lists the targets. `make check` runs CI's check job without
   the registry lookup; run it before every commit.
-- `make build` / `make smoke-test` need an amd64 host; CI is the normal path.
+- `make build` / `make smoke-test` / `make site-test` need an amd64 host; CI
+  is the normal path. `tests/scripts.sh` (in `make check`) tests the scripts
+  with stubs; a change to a script's behaviour comes with a case there.
 
 ## Docs
 
-- Index: `docs/README.md` (with "Where facts live"); layout and lifecycle
-  follow `loxy-skills:managing-docs`: ADRs in `docs/arc42/adr/`, guides in
-  `docs/guides/`, specs in `docs/specs/` (`loxy-skills:specifying-requirements`).
+- Index: `docs/README.md` (with "Where facts live" and the documents'
+  status). ADRs in `docs/arc42/adr/`: the next number, the sections of
+  ADR-001 (Context, Decision, Alternatives Considered, Consequences,
+  Reconsideration Triggers, Compliance, References), a row in its README.
+  Guides in `docs/guides/`. Specs in `docs/specs/`: URS (what is needed),
+  PRS (what is built, each with a Definition of Done naming how it is
+  verified), every SHALL verifiable. The `loxy-skills` plugin
+  (`.claude/settings.json`) has skills for both (`managing-docs`,
+  `specifying-requirements`); these rules hold without it.
 - **One home per fact**: change it there; elsewhere name it and link.
 - Docs an agent drafts say so (Author "loxy (drafted with Claude)"). New
   ADRs start as Proposed and become Accepted when the maintainer accepts them;
@@ -57,6 +65,9 @@ which apps are in `apps.json`. `README.md` explains tags, use and updates.
   `feat(image): ERPNext v16.62.0`.
 - Keep scripts and agents off `api.github.com` (60 requests/h unauthenticated):
   use `git ls-remote`, `raw.githubusercontent.com`, `releases.atom`.
-- Workflows are linted by actionlint, scripts by shellcheck (both in CI).
+- Linters (CI and `make lint`, `scripts/lint.sh`): actionlint and zizmor for
+  workflows, shellcheck for scripts, hadolint for the Containerfile, gitleaks
+  for the history. Their images are pinned in `tools/Dockerfile`, the one
+  place to name a tool image.
 - Markdown links are relative, never wiki-links; `scripts/check-links.sh`
   checks them.
