@@ -74,7 +74,16 @@ done
 [[ -f "$STUB/curl-fail" ]] && exit 22
 [[ -n "$dump" ]] && : > "$dump"
 case "$url" in
-  *ghcr.io/token*) echo '{"token":"t"}' ;;
+  *ghcr.io/token* | *auth.docker.io/token*) echo '{"token":"t"}' ;;
+  *registry-1.docker.io/v2/frappe/erpnext/manifests/v*)
+    jq -nc '{manifests: [{digest: "sha256:amd", platform: {os: "linux", architecture: "amd64"}},
+      {digest: "sha256:att", platform: {os: "unknown", architecture: "unknown"},
+       annotations: {"vnd.docker.reference.digest": "sha256:amd", "vnd.docker.reference.type": "attestation-manifest"}}]}' ;;
+  *registry-1.docker.io/v2/frappe/erpnext/manifests/sha256:att)
+    jq -nc '{layers: [{digest: "sha256:prov", annotations: {"in-toto.io/predicate-type": "https://slsa.dev/provenance/v1"}}]}' ;;
+  *registry-1.docker.io/v2/frappe/erpnext/blobs/sha256:prov)
+    [[ -f "$STUB/frappe-of-erpnext" ]] || exit 22
+    jq -nc --arg f "$(cat "$STUB/frappe-of-erpnext")" '{predicate: {buildDefinition: {externalParameters: {request: {args: {"build-arg:FRAPPE_BRANCH": $f}}}}}}' ;;
   */tags/list*) jq -nc --rawfile t "$STUB/tags" '{tags: ($t | split("\n") | map(select(. != "")))}' ;;
   */manifests/sha256:*)
     d=${url##*/manifests/}
@@ -84,6 +93,8 @@ case "$url" in
     t=${url##*/blobs/sha256:cfg}
     jq -nc --arg r "$(cat "$STUB/rev-$t")" '{config: {Labels: {"org.opencontainers.image.revision": $r}}}' ;;
   *hub.docker.com*/erpnext/tags/*) cat "$STUB/hub-erpnext" ;;
+  *hub.docker.com*/repositories/base/tags/v* | *hub.docker.com*/repositories/build/tags/v*)
+    printf '{"digest": "sha256:%s"}\n' "$(printf '%s' "$url" | sha256sum | cut -d' ' -f1)" ;;
   *hub.docker.com*/tags\?*) jq -nc '{results: [{name: "v16.65.0"}], next: null}' ;;
   *) echo "curl stub: no answer for $url" >&2; exit 22 ;;
 esac
@@ -266,6 +277,28 @@ expect 1 "a newer ERPNext with a pin older than 30 days is due" scripts/check-up
 touch "$STUB/remote-fail"
 expect 2 "a failed lookup fails" scripts/check-updates.sh --fail
 rm -f "$STUB/remote-fail"
+
+echo "== check-updates.sh --write"
+git reset -q --hard
+current; echo "$newer" >> "$STUB/remote-erpnext"; echo v16.99.0 >> "$STUB/remote-banking"; pushed 45
+echo v16.70.0 > "$STUB/frappe-of-erpnext"
+expect 1 "due bumps are written" scripts/check-updates.sh --fail --write
+has "  says what it bumped" "- erpnext $erpnext → $newer"
+[[ $(jq -r '.[0].branch' apps.json) == "$newer" ]] && ok "  apps.json: erpnext $newer" || bad "  apps.json erpnext: $(jq -r '.[0].branch' apps.json)"
+[[ $(jq -r '.[] | select(.url | endswith("/banking")) | .branch' apps.json) == v16.99.0 ]] && ok "  apps.json: banking v16.99.0" || bad "  apps.json banking"
+grep -qx 'FRAPPE_BRANCH=v16.70.0' build.env && grep -qx 'BASE_TAG=v16.70.0' build.env && grep -qx 'BUILD_TAG=v16.70.0' build.env &&
+  grep -qx 'BENCH_BUILD=1' build.env && ok "  build.env: Frappe from the provenance, base images, BENCH_BUILD 1" || bad "  build.env: $(grep -E '^(FRAPPE|BASE|BUILD|BENCH)' build.env | tr '\n' ' ')"
+old_digest=$(git show HEAD:build.env | sed -n 's/^BASE_DIGEST=//p')
+grep -qF "$old_digest" build.env && bad "  build.env: digests unchanged" || ok "  build.env: new digests (scripts/pin-bases.sh)"
+expect 0 "the result passes check-pins (README included)" scripts/check-pins.sh
+git reset -q --hard; rm -f "$STUB/frappe-of-erpnext"
+expect 1 "ERPNext without a known Frappe pair" scripts/check-updates.sh --fail --write
+has "  stays and says why" "erpnext stays at $erpnext"
+[[ $(jq -r '.[0].branch' apps.json) == "$erpnext" ]] && ok "  apps.json: erpnext unchanged" || bad "  apps.json erpnext changed"
+expect 0 "  the other bumps still pass check-pins" scripts/check-pins.sh
+git reset -q --hard; current; pushed 3
+expect 0 "nothing due writes nothing" scripts/check-updates.sh --fail --write
+git diff --quiet && ok "  no change" || bad "  changed: $(git diff --stat)"
 
 echo
 if (( failed )); then echo "$failed check(s) failed"; exit 1; fi

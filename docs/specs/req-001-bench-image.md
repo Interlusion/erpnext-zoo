@@ -77,7 +77,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 #### REQ-001-URS-F005: Upstream release notice
 
-**Description**: At least once a week the maintainer SHALL be notified when an update is due (an app other than ERPNext has a newer release, or the ERPNext pin is older than 30 days and a newer release exists) or when the lookup failed; all newer releases within the pinned major versions SHALL be listed in one place.
+**Description**: At least once a week the maintainer SHALL be notified when an update is due (an app other than ERPNext has a newer release, or the ERPNext pin is older than 30 days and a newer release exists) or when the lookup failed; all newer releases within the pinned major versions SHALL be listed in one place, and what is due SHALL be proposed as a change that can be reviewed and merged.
 
 **Related User Stories**: REQ-001-P1-3 | **Rationale**: No dependency bot covers Frappe, ERPNext, Frappe apps, the frappe base images or frappe_docker, and ERPNext releases too often to notify on every release.
 
@@ -199,6 +199,17 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 - An outdated app pin fails the job; an ERPNext pin younger than 30 days with a newer release passes and is listed; an ERPNext pin older than 30 days fails; blocked network access fails.
 - Verification: test (`tests/scripts.sh`, with stubbed lookups).
 - Evidence: `tests/scripts.sh` output; the issue on GitHub.
+
+#### REQ-001-PRS-F014: Bump pull request
+
+**Description**: When an update is due, the weekly job SHALL open or refresh one pull request from a fixed branch that bumps each due app to its latest release within the major version and a due ERPNext together with the Frappe release its official image was built with, the base images of that Frappe release by digest and `BENCH_BUILD` 1, with the README's table; and SHALL start the build and tests on it. It SHALL NOT overwrite a commit on that branch that it didn't make, and SHALL NOT bump ERPNext when that Frappe release can't be found.
+
+**Related URS**: REQ-001-URS-F005
+
+**Definition of Done**:
+- The bumped inputs pass `scripts/check-pins.sh`; an ERPNext without a known Frappe release stays and is named in the report; nothing due changes nothing.
+- Verification: test (`tests/scripts.sh`, with stubbed registries) and inspection of one pull request.
+- Evidence: `tests/scripts.sh` output; the pull request.
 
 #### REQ-001-PRS-F007: PDF/A conversion available
 
@@ -322,7 +333,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 - No image is published whose site can't be created, migrated from the previous main tag, printed from or served.
 - Every published tag verifies with `gh attestation verify`, for provenance and SBOM.
 - Code scanning shows current findings for the main line.
-- The weekly report lists every newer release and fails only when an update is due or a lookup failed.
+- The weekly report lists every newer release and fails only when an update is due or a lookup failed; what is due arrives as one pull request.
 - Pull-request tags older than 30 days are deleted with their attestations; main tags never.
 - Every main tag has a release with generated notes; `pr-` tags have none.
 
