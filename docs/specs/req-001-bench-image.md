@@ -202,7 +202,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 #### REQ-001-PRS-F014: Bump pull request
 
-**Description**: When an update is due, the weekly job SHALL open or refresh one pull request from a fixed branch that bumps each due app to its latest release within the major version and a due ERPNext together with the Frappe release its official image was built with, the base images of that Frappe release by digest and `BENCH_BUILD` 1, with the README's table; and SHALL start the build and tests on it. It SHALL NOT overwrite a commit on that branch that it didn't make, and SHALL NOT bump ERPNext when that Frappe release can't be found.
+**Description**: When an update is due, the weekly job SHALL open or refresh one pull request from a fixed branch that bumps each due app to its latest release within the major version and a due ERPNext together with the Frappe release its official image was built with, the base images of that Frappe release by digest and `BENCH_BUILD` 1, with the README's table; and SHALL start the build and tests on it. Where it may not open the pull request, the update issue SHALL link it for opening by hand. It SHALL NOT overwrite a commit on that branch that it didn't make, and SHALL NOT bump ERPNext when that Frappe release can't be found.
 
 **Related URS**: REQ-001-URS-F005
 
