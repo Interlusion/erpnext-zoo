@@ -1,8 +1,8 @@
 #!/bin/bash
 # Checks a built image without a site or database
 # (scripts/smoke-test-image.py runs inside it): app set and versions, install
-# order, Frappe's dependency pins, the tools on PATH, PDF/A conversion. Run by
-# CI before the push. Usage: scripts/smoke-test.sh <image ref>
+# order, Frappe's dependency pins, group rights, the tools on PATH, PDF/A
+# conversion. Run by CI before the push. Usage: scripts/smoke-test.sh <image ref>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

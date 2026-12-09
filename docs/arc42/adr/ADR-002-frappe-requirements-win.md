@@ -12,7 +12,7 @@
 
 ## Decision
 
-1. **Frappe's requirements win.** Where an app's range would move a Frappe requirement, the build caps the app's dependency with a pip/uv constraint during `bench init` (today `holidays<0.110`, as ERPNext's development branch does). Each cap is listed in the `Containerfile` header with its reason and the condition to remove it.
+1. **Frappe's requirements win.** Where an app's range would move a Frappe requirement, the build caps the app's dependency with a pip/uv constraint during `bench init` (none at the moment; the first, `holidays<0.110`, ended with ERPNext v16.63.0, which caps `holidays` itself). Each cap is listed in the `Containerfile` header with its reason and the condition to remove it.
 2. **The smoke test checks every requirement Frappe declares** for the image's platform and fails when one isn't met.
 
 ## Alternatives Considered

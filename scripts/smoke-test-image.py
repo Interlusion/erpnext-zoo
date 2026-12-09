@@ -70,6 +70,12 @@ for script in ["entrypoint.sh", "start.sh"]:
 	check(path.is_file() and os.access(path, os.X_OK), f"{path} executable")
 for cmd in ["bench", "node", "nginx-entrypoint.sh", "wait-for-it", "jq", "mariadb", "gs"]:
 	check(shutil.which(cmd) is not None, f"{cmd} on PATH")
+# Group 0 with the owner's rights (g=u), so the bench runs under an arbitrary
+# uid in group 0; the builder sets them, as frappe_docker's does.
+for rel in ["", "sites", "sites/apps.txt", "apps/frappe", "apps/frappe/frappe/__init__.py"]:
+	st = (BENCH / rel).stat()
+	user, group = (st.st_mode >> 6) & 7, (st.st_mode >> 3) & 7
+	check(st.st_gid == 0 and group == user, f"frappe-bench/{rel} group 0 with g=u (gid {st.st_gid}, mode {st.st_mode & 0o777:o})")
 
 # PDF/A-3 conversion the way eu_einvoice does it: srgb.icc from Ghostscript's
 # iccprofiles directory (found via `gs -h`), PDFA_def.ps, pdfwrite.

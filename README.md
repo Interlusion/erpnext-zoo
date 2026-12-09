@@ -12,19 +12,19 @@ The apps of [apps.json](apps.json), installed in this order after Frappe, at the
 
 | App | Version | Licence | Purpose |
 |:--|:--|:--|:--|
-| [frappe](https://github.com/frappe/frappe) | `v16.60.2` | MIT | Framework |
-| [erpnext](https://github.com/frappe/erpnext) | `v16.60.0` | GPL-3.0 | ERP |
-| [erpnext_germany](https://github.com/alyf-de/erpnext_germany) | `v16.2.2` | GPL-3.0 | Summen- und Saldenliste, Zusammenfassende Meldung, EU VAT-ID check, GDPdU export |
-| [erpnext_datev](https://github.com/alyf-de/erpnext_datev) | `v16.0.2` | GPL-3.0 | DATEV CSV export |
+| [frappe](https://github.com/frappe/frappe) | `v16.65.0` | MIT | Framework |
+| [erpnext](https://github.com/frappe/erpnext) | `v16.63.0` | GPL-3.0 | ERP |
+| [erpnext_germany](https://github.com/alyf-de/erpnext_germany) | `v16.3.0` | GPL-3.0 | Summen- und Saldenliste, Zusammenfassende Meldung, EU VAT-ID check, GDPdU export |
+| [erpnext_datev](https://github.com/alyf-de/erpnext_datev) | `v16.1.0` | GPL-3.0 | DATEV CSV export |
 | [eu_einvoice](https://github.com/alyf-de/eu_einvoice) | `v16.4.0` | GPL-3.0 | XRechnung / ZUGFeRD |
-| [banking](https://github.com/alyf-de/banking) | `v16.7.0` | GPL-3.0 | CAMT/MT940 import, reconciliation |
+| [banking](https://github.com/alyf-de/banking) | `v16.8.0` | GPL-3.0 | CAMT/MT940 import, reconciliation |
 | [simple_subscription](https://github.com/alyf-de/simple_subscription) | `v16.1.0` | MIT | Recurring invoices |
 
-Built on `frappe/base:v16.60.2` and `frappe/build:v16.60.0` (by digest, [build.env](build.env)) from frappe_docker `v4.1.0`'s recipe.
+Built on `frappe/base:v16.65.0` and `frappe/build:v16.65.0` (by digest, [build.env](build.env)) from frappe_docker `v4.4.0+f16`'s recipe.
 
 banking depends on [fintech](https://www.joonis.de/fintech/) by joonis, under its own licence ("Free To Use But Restricted"); its licence text is in the image with the package (`fintech-*.dist-info/licenses/LICENSE.txt`). Its EBICS module is limited without a paid licence key.
 
-Besides frappe_docker's layered image, the image has Ghostscript (PDF/A-3 for ZUGFeRD) and caps a few app dependencies so that Frappe's own requirements hold. The [Containerfile](Containerfile) header lists every deviation from frappe_docker.
+Besides frappe_docker's layered image, the image has Ghostscript (PDF/A-3 for ZUGFeRD); where an app's range would move one of Frappe's requirements, the build caps it (none at the moment, [ADR-002](docs/arc42/adr/ADR-002-frappe-requirements-win.md)). The [Containerfile](Containerfile) header lists every deviation from frappe_docker.
 
 ## Tags
 
@@ -65,8 +65,8 @@ Known vulnerabilities of the image are in the repository's code scanning, from t
 
 Updating ERPNext:
 
-1. Pick the ERPNext release and the Frappe release it was built with: the frappe_docker release run pushes `frappe/build:<erpnext version>` and `frappe/base:<frappe version>` within minutes of each other; compare their push times on Docker Hub.
-2. Set the erpnext tag in `apps.json`. In `build.env`, set `FRAPPE_BRANCH` and `BASE_TAG` to the Frappe tag, `BUILD_TAG` to the ERPNext tag and `BENCH_BUILD` to 1; then `make pin-bases` writes the digests.
+1. Pick the ERPNext release and the Frappe release it was built with: the frappe_docker release run pushes `frappe/erpnext:<erpnext version>` together with `frappe/base:<frappe version>` and `frappe/build:<frappe version>`; compare their push times on Docker Hub.
+2. Set the erpnext tag in `apps.json`. In `build.env`, set `FRAPPE_BRANCH`, `BASE_TAG` and `BUILD_TAG` to the Frappe tag and `BENCH_BUILD` to 1; then `make pin-bases` writes the digests.
 3. Check each app for a release that supports the new version.
 4. If the issue lists a newer frappe_docker, compare its `images/layered/Containerfile` and `resources/core/` with the release named in the `Containerfile` header: take over what changed, re-vendor `resources/`, and name the new release in the header.
 
