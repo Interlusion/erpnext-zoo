@@ -22,6 +22,10 @@ run zizmor --offline --no-progress .
 run shellcheck scripts/*.sh resources/*.sh tests/*.sh
 run hadolint hadolint Containerfile
 run python scripts/compile-py.sh
+echo "== executable scripts"
+# What CI runs directly must be executable in git, not only in a checkout.
+modes=$(git ls-files -s -- 'scripts/*.sh' 'tests/*.sh' | awk '$1 != "100755" { print $4 }')
+[[ -z "$modes" ]] || { echo "::error::not executable in git (git update-index --chmod=+x): $modes"; fail=1; }
 echo "== links"
 scripts/check-links.sh || { echo "::error::links failed"; fail=1; }
 run gitleaks git --no-banner --redact /w

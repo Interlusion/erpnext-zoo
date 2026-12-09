@@ -49,7 +49,7 @@ RUN env/bin/python -m pip install --quiet --no-cache-dir -e apps/my_app && \
 - **Translations:** `bench compile-po-to-mo` writes into `sites/assets`, so link it to `assets/` for that step, as the entrypoint does at runtime.
 - **Group rights:** files a `RUN` step creates belong to `frappe` without group write; give them `g=u` (for example `find … -newer <marker> -exec chmod g=u {} +`) if the image runs under an arbitrary uid.
 
-An app with web assets needs `bench build`, and with it the toolchain of `frappe/build` and the Node packages of the apps' frontends, which this image doesn't have (the `Containerfile` header lists what it removes). Put such an app into `apps.json` of your own build of this repository instead. For the same reason Frappe Studio can't build the bundle of an app published from it.
+An app with web assets needs `bench build`, and with it the toolchain of `frappe/build` and the Node packages of the apps' frontends, which this image doesn't have (the `Containerfile` header lists what it removes). Put such an app into `apps.json` of your own build of this repository instead. For the same reason Frappe Studio can't build the bundle of an app published from it: Publish logs a build error, `bench migrate` still passes. The `Containerfile` header says how to keep Studio's packages.
 
 ## 4. Finish the image
 

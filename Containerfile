@@ -30,7 +30,9 @@
 #     their build used them, about 1.6 GB. Each app's own node_modules stays:
 #     the Socket.IO server, the Website Theme compiler and the browser's
 #     /assets/<app>/node_modules load from it. Frappe Studio can't build the
-#     bundle of a published Studio app, as no bench build can run here;
+#     bundle of a published Studio app (Publish logs a build error; migrate
+#     passes). To use Studio, skip -path "*/studio/frontend/node_modules"
+#     below and in the smoke test's check (about 360 MB);
 #   - moves sites/assets to assets/ in the builder (upstream copies it in
 #     the final stage, which stores the assets twice);
 #   - installs Debian's pending updates on top of frappe/base (ADR-003);
