@@ -68,7 +68,21 @@ CMD ["start.sh"]
 
 ## 5. Run it
 
-As frappe_docker's images: the same image runs as backend (`start.sh`, gunicorn on port 8000), websocket (`node apps/frappe/socketio.js`), workers (`bench worker --queue …`) and scheduler (`bench schedule`), next to MariaDB, Redis or Valkey and nginx. Creating a site and installing apps on it is your deployment's job: install the apps in the order of `sites/apps.txt`. frappe_docker's docs cover the setup.
+As frappe_docker's images: the same image runs as backend (`start.sh`, gunicorn on port 8000), websocket (`node apps/frappe/socketio.js`), workers (`bench worker --queue …`) and scheduler (`bench schedule`), next to MariaDB, Redis or Valkey and nginx. Creating a site and installing apps on it is your deployment's job: install the apps in the order of `sites/apps.txt`. frappe_docker's docs cover the setup; CI runs such a stack on every image (`scripts/site-test.compose.yaml`).
+
+**Flow server.** From v16.60, Frappe's agent module Flow talks to one server per bench over the socket `flow-server/flow.sock` in the bench; without it Flow answers "flow server unreachable". By default (`flow_server_manager` unset or `local` in `common_site_config.json`) Frappe starts that server itself, in whichever container runs `bench new-site`, `bench migrate` or `bench flow-server start`, and it ends with that container. To run it for good, give it a service of its own with the command `bench flow-server serve` and the environment `FLOW_SERVER_MANAGER=supervisor` (Frappe's own process definition in its `pyproject.toml`); its first start sets `flow_server_manager: supervisor` for the bench, and Frappe stops starting servers itself. The web server and the workers reach the socket only when they share `/home/frappe/frappe-bench/flow-server` with it, a volume of its own, all as uid 1000. Without Flow in use, none of this is needed.
+
+## 6. Move to a new tag
+
+A new tag can bring database patches, which `bench migrate` applies and can't take back.
+
+1. **Read the releases** between your tag and the new one ([releases](https://github.com/Interlusion/erpnext-zoo/releases): the versions that changed), and the release notes of the apps that changed.
+2. **Build and test your image** on the new tag, on a copy of a site restored from a backup, before production.
+3. **Back up** each site in a backend container, with its files: `bench --site <site> backup --with-files`. Copy the backup out of the `sites` volume (`sites/<site>/private/backups/`), together with `sites/<site>/site_config.json`: its `encryption_key` decrypts the stored passwords, and a restore without it loses them.
+4. **Switch**: `bench --site <site> set-maintenance-mode on`, stop the workers and the scheduler, start every service on the new image, then run `bench --site <site> migrate` once, in one container. An app the new image adds: `bench --site <site> install-app <app>`, in the order of `sites/apps.txt`; an app it drops: `uninstall-app` with the old image, before the switch. Then `set-maintenance-mode off`.
+5. **Back out** by restoring, not by starting the old image: a migrated database doesn't fit the old code. Start the old image and `bench --site <site> restore <database backup> --with-public-files <…> --with-private-files <…>`.
+
+CI moves a site from the previous main tag to each new image before publishing it ([REQ-001-PRS-F013](../specs/req-001-bench-image.md)), with every app but without your data and apps; step 2 is still yours.
 
 ## References
 

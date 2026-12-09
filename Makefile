@@ -5,9 +5,10 @@ TAG := $(shell scripts/bench-hash.sh --tag)
 
 .PHONY: check lint tag updates pin-bases build smoke-test site-test help
 
-## check: what CI's check job runs, except the registry lookup (pins, linters, links, the scripts' tests)
+## check: what CI's check job runs, except the registry lookup (pins, linters, links, vendored files, the scripts' tests)
 check: lint
 	scripts/check-pins.sh
+	scripts/check-vendored.sh
 	tests/scripts.sh
 
 ## lint: actionlint, zizmor, shellcheck, hadolint, a Python 3.14 syntax check, the Markdown links and gitleaks (in pinned containers, tools/Dockerfile)

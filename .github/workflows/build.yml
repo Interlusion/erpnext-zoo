@@ -58,6 +58,9 @@ jobs:
       - name: Check pins
         run: scripts/check-pins.sh
 
+      - name: Check the vendored files
+        run: scripts/check-vendored.sh
+
       - name: Lint
         run: scripts/lint.sh
 
