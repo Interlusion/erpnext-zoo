@@ -35,7 +35,9 @@
 #     below and in the smoke test's check (about 360 MB);
 #   - moves sites/assets to assets/ in the builder (upstream copies it in
 #     the final stage, which stores the assets twice);
-#   - installs Debian's pending updates on top of frappe/base (ADR-003);
+#   - installs Debian's pending updates on top of frappe/base (ADR-003),
+#     keeping frappe/base's edited configuration files (nginx.conf), then
+#     gives group 0 nginx's directories again, as frappe/base does;
 #   - installs Ghostscript (PDF/A-3 for the e-invoice apps' ZUGFeRD PDFs);
 #   - ends with the bench: no VOLUME, because an image built on it still
 #     writes to sites/ (a VOLUME would discard that), and no ENTRYPOINT or CMD,
@@ -96,10 +98,17 @@ RUN chmod g=u /home/frappe/frappe-bench
 
 USER root
 # Debian's pending updates on top of frappe/base, in a layer of their own: the
-# OS packages are as current as the day of the build (ADR-003).
+# OS packages are as current as the day of the build (ADR-003). --with-new-pkgs:
+# an update that needs a new package isn't held back. --force-confold: frappe/base
+# edits /etc/nginx/nginx.conf, and a new one from Debian would stop dpkg at a
+# prompt no one answers. Then group 0 gets nginx's directories back, as frappe/base
+# sets them (an update may recreate them), so nginx runs under any uid in group 0.
 RUN apt-get update && \
-  DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends && \
-  rm -rf /var/lib/apt/lists/*
+  DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends --with-new-pkgs \
+    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold && \
+  rm -rf /var/lib/apt/lists/* && \
+  chgrp -R 0 /etc/nginx /var/log/nginx /var/lib/nginx /run && \
+  chmod -R g=u /etc/nginx /var/log/nginx /var/lib/nginx /run
 
 # Ghostscript (with its bundled srgb.icc): eu_einvoice converts invoice PDFs to
 # PDF/A-3 before embedding the XML (ZUGFeRD). Without it the app falls back to
