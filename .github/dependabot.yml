@@ -1,6 +1,6 @@
-# Weekly GitHub Actions updates (pinned by commit SHA, the version as a
-# comment), minor/patch grouped, each major its own PR. New releases wait 7
-# days first. Frappe, ERPNext, the apps and the frappe base images are not
+# Weekly updates of the GitHub Actions (pinned by commit SHA, the version as a
+# comment) and of the tool images in tools/Dockerfile (tag and digest),
+# minor/patch grouped, each major its own PR. New releases wait 7 days first. Frappe, ERPNext, the apps and the frappe base images are not
 # covered: scripts/check-updates.sh (updates.yml) is the reminder for those.
 version: 2
 updates:
@@ -13,6 +13,21 @@ updates:
       default-days: 7
     groups:
       actions-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: ci
+      include: scope
+
+  # The check and scan tools' images (tools/Dockerfile), tag and digest.
+  - package-ecosystem: docker
+    directory: /tools
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      tools-minor-patch:
         update-types: [minor, patch]
     commit-message:
       prefix: ci

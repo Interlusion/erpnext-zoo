@@ -87,7 +87,7 @@ trap 'rm -f "$notes"' EXIT
 {
   echo "\`$image:$tag@$digest\`, built from $rev."
   echo
-  echo "Verify: \`gh attestation verify oci://$image:$tag --owner Interlusion\`"
+  echo "Verify: \`gh attestation verify oci://$image:$tag --repo Interlusion/erpnext-zoo --source-ref refs/heads/main\`"
   echo
   if [[ -z "$prev" ]]; then
     echo "### Versions"

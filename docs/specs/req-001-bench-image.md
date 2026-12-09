@@ -217,9 +217,9 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 **Related URS**: REQ-001-URS-F007
 
 **Definition of Done**:
-- `gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> --owner Interlusion` succeeds, with and without `--predicate-type https://cyclonedx.org/bom`.
-- Verification: test on a published tag.
-- Evidence: the command's output.
+- `gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> --repo Interlusion/erpnext-zoo --source-ref refs/heads/main` succeeds for a main tag, with and without `--predicate-type https://cyclonedx.org/bom`.
+- Verification: test, run by the pipeline on every pushed digest right after signing.
+- Evidence: the attest job's log.
 
 #### REQ-001-PRS-F009: Vulnerability scan
 

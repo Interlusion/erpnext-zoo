@@ -34,8 +34,6 @@ defaults:
 
 env:
   IMAGE: ghcr.io/interlusion/erpnext-zoo
-  # aquasec/trivy 0.77.0
-  TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 
 jobs:
   check:
@@ -49,24 +47,17 @@ jobs:
       build: ${{ steps.tag.outputs.build }}
       push: ${{ steps.tag.outputs.push }}
     steps:
+      # The full history, for gitleaks.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
 
       - name: Check pins
         run: scripts/check-pins.sh
 
-      # actionlint's container image, pinned to a release.
-      - name: Lint workflows
-        uses: docker://rhysd/actionlint:1.7.12
-        with:
-          args: -color
-
-      - name: Lint scripts
-        run: |
-          docker run --rm -v "$PWD":/w:ro -w /w koalaman/shellcheck:v0.12.0 scripts/*.sh resources/*.sh
-          docker run --rm -v "$PWD":/w:ro -w /w python:3.14.11-slim scripts/compile-py.sh
-
-      - name: Check Markdown links
-        run: scripts/check-links.sh
+      - name: Lint
+        run: scripts/lint.sh
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -126,6 +117,8 @@ jobs:
       PUSH: ${{ needs.check.outputs.push }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The bench needs about 20 GB. Runners have had from 15 to over 90 GB
       # free; only below 40 GB do toolchains this job never uses go first
@@ -164,9 +157,10 @@ jobs:
       - name: Scan and SBOM
         run: |
           mkdir -p "$RUNNER_TEMP/trivy"
+          image=$(scripts/tool.sh trivy)
           trivy() {
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-              -v "$RUNNER_TEMP/trivy":/root/.cache/trivy -v "$PWD":/out "$TRIVY" "$@"
+              -v "$RUNNER_TEMP/trivy":/root/.cache/trivy -v "$PWD":/out "$image" "$@"
           }
           trivy image --scanners vuln --format sarif --output /out/trivy.sarif "$REF"
           trivy image --format cyclonedx --output /out/sbom.cdx.json "$REF"
@@ -248,6 +242,18 @@ jobs:
           sbom-path: sbom.cdx.json
           push-to-registry: true
 
+      # The check the README gives users, on the pushed digest.
+      - name: Verify
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          for type in https://slsa.dev/provenance/v1 https://cyclonedx.org/bom; do
+            gh attestation verify "oci://$IMAGE@$DIGEST" --repo "$GITHUB_REPOSITORY" \
+              --source-ref "$GITHUB_REF" --predicate-type "$type" > /dev/null
+            echo "Verified $type for $IMAGE@$DIGEST."
+          done
+
   # Runs on main also when nothing was built (the tag was published before),
   # and gives every published main tag that has no release one: also a tag
   # whose release job failed before the next one was pushed.
@@ -265,6 +271,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Release

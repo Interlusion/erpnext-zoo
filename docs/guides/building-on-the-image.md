@@ -8,8 +8,11 @@ Take a main tag (`<ERPNext version>-<hash>`, never a `pr-` tag outside a test) a
 
 ```bash
 docker buildx imagetools inspect ghcr.io/interlusion/erpnext-zoo:<tag>
-gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> --owner Interlusion
+gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> \
+  --repo Interlusion/erpnext-zoo --source-ref refs/heads/main
 ```
+
+The SBOM is checked the same way ([README, "Verifying"](../../README.md#verifying)).
 
 Refer to it as `ghcr.io/interlusion/erpnext-zoo:<tag>@sha256:<digest>`. A tag is never overwritten ([ADR-001](../arc42/adr/ADR-001-tags-from-the-inputs.md)), but the digest also protects you against a registry that serves something else.
 

@@ -51,13 +51,17 @@ It runs as frappe_docker's images do (backend, websocket, workers, scheduler; [f
 
 ## Verifying
 
-Each main and pull-request tag is published with a provenance attestation and a CycloneDX SBOM, signed through GitHub's artifact attestations:
+Each main and pull-request tag is published with a provenance attestation and a CycloneDX SBOM, signed through GitHub's artifact attestations. For a main tag:
 
 ```bash
-gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> --owner Interlusion
-gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> --owner Interlusion \
+gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> \
+  --repo Interlusion/erpnext-zoo --source-ref refs/heads/main
+gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> \
+  --repo Interlusion/erpnext-zoo --source-ref refs/heads/main \
   --predicate-type https://cyclonedx.org/bom
 ```
+
+`--repo` accepts only attestations signed by this repository's workflows, `--source-ref` only those of a build of main; leave it out for a `pr-` tag. CI runs the same check right after signing.
 
 Known vulnerabilities of the image are in the repository's code scanning, from the build and from a weekly scan of main's image.
 

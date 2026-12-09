@@ -1,6 +1,6 @@
 #!/bin/sh
 # Compiles every Python file of the repository without writing bytecode, with
-# the Python on PATH. CI and `make lint` run it in python:3.14, the image's
+# the Python on PATH. scripts/lint.sh runs it in python:3.14, the image's
 # Python.
 set -eu
 cd "$(dirname "$0")/.."

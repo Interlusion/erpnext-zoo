@@ -14,8 +14,6 @@ permissions:
 
 env:
   IMAGE: ghcr.io/interlusion/erpnext-zoo
-  # aquasec/trivy 0.77.0
-  TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 
 jobs:
   scan:
@@ -26,6 +24,8 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Scan
         id: scan
@@ -37,7 +37,7 @@ jobs:
             echo "scanned=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          docker run --rm -v "$PWD":/out "$TRIVY" image --image-src remote \
+          docker run --rm -v "$PWD":/out "$(scripts/tool.sh trivy)" image --image-src remote \
             --scanners vuln --format sarif --output /out/trivy.sarif "$ref"
           echo "scanned=true" >> "$GITHUB_OUTPUT"
 

@@ -57,6 +57,9 @@ which apps are in `apps.json`. `README.md` explains tags, use and updates.
   `feat(image): ERPNext v16.62.0`.
 - Keep scripts and agents off `api.github.com` (60 requests/h unauthenticated):
   use `git ls-remote`, `raw.githubusercontent.com`, `releases.atom`.
-- Workflows are linted by actionlint, scripts by shellcheck (both in CI).
+- Linters (CI and `make lint`, `scripts/lint.sh`): actionlint and zizmor for
+  workflows, shellcheck for scripts, hadolint for the Containerfile, gitleaks
+  for the history. Their images are pinned in `tools/Dockerfile`, the one
+  place to name a tool image.
 - Markdown links are relative, never wiki-links; `scripts/check-links.sh`
   checks them.

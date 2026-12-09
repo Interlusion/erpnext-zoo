@@ -1,7 +1,7 @@
 #!/bin/bash
 # Links in the Markdown files: plain relative Markdown links only (no Obsidian
 # wiki-links, which GitHub shows as text), and every local link and #anchor
-# resolves (lychee, lychee.toml; offline). Run by CI and `make lint`.
+# resolves (lychee, lychee.toml; offline). Run by scripts/lint.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -10,5 +10,5 @@ if grep -rnE --include='*.md' --exclude-dir=.git '\[\[[^] []' .; then
   echo "::error::Obsidian wiki-links above; use relative Markdown links: [text](path.md)"
   exit 1
 fi
-docker run --rm -v "$PWD":/w:ro -w /w lycheeverse/lychee:0.24.2 \
+docker run --rm -v "$PWD":/w:ro -w /w "$(scripts/tool.sh lychee)" \
   --config lychee.toml --no-progress '**/*.md'
