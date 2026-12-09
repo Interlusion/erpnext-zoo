@@ -8,3 +8,4 @@ Decisions about how the erpnext-zoo image is built, tagged and published. New AD
 | [ADR-002](ADR-002-frappe-requirements-win.md) | Frappe's requirements win over the apps' | Proposed | 2026-12-09 |
 | [ADR-003](ADR-003-scanned-attested-rebuilt-on-demand.md) | Scanned, attested, rebuilt on demand | Proposed | 2026-12-09 |
 | [ADR-004](ADR-004-for-our-own-use.md) | Built for our own use | Proposed | 2026-12-09 |
+| [ADR-005](ADR-005-releases-generated-from-the-inputs.md) | Releases generated from the inputs | Proposed | 2026-12-09 |

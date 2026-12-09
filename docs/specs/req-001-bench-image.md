@@ -35,6 +35,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 - REQ-001-P1-4. As the maintainer, I need to see known vulnerabilities in the image, also those found after its build.
 - REQ-001-P2-1. As the builder of an image on it, I need to test a change to the bench before it is merged, from my own pull request.
 - REQ-001-P2-2. As the builder of an image on it, I need to verify where an image came from and what it contains.
+- REQ-001-P2-3. As the builder of an image on it, I need to see what changed between two tags so that I know what to test before I move my pin.
 
 ## Requirement Rules
 
@@ -97,6 +98,12 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 **Description**: Known vulnerabilities of the main line's image SHALL be visible to the maintainer, also those published after the image was built.
 
 **Related User Stories**: REQ-001-P1-4 | **Rationale**: Vulnerabilities are found every week; most are fixed upstream and reach the image with a new pin ([ADR-003](../arc42/adr/ADR-003-scanned-attested-rebuilt-on-demand.md)).
+
+#### REQ-001-URS-F009: Changes between tags visible
+
+**Description**: For each main tag, a builder of an image on it SHALL be able to see which versions changed since the previous main tag and which changes were merged, without reading the repository's history.
+
+**Related User Stories**: REQ-001-P2-3 | **Rationale**: The tag names only the ERPNext version; the image's label and SBOM list its own versions, not what changed ([ADR-005](../arc42/adr/ADR-005-releases-generated-from-the-inputs.md)).
 
 ## URS — Non-Functional
 
@@ -247,6 +254,18 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 - Verification: test (with a stubbed packages API) and inspection of one scheduled run.
 - Evidence: `scripts/delete-pr-images.sh` output; the Cleanup run log.
 
+#### REQ-001-PRS-F012: Releases
+
+**Description**: The pipeline SHALL create a GitHub release for every published main tag, named like it, on the commit the image was built from, with notes generated from the inputs: the image reference with digest, the attestation check, the versions changed since the previous release, and the merged pull requests. It SHALL create none for a `pr-` tag and leave an existing release unchanged.
+
+**Related URS**: REQ-001-URS-F009
+
+**Definition of Done**:
+- A main run that publishes a tag creates its release; a later main run without a new image creates the release of a published tag that has none and changes nothing otherwise; a pull request creates none.
+- The notes list exactly the pins that differ between the two releases' commits.
+- Verification: test (`scripts/release.sh --dry-run`) and inspection of one release.
+- Evidence: the dry-run output; the Releases page.
+
 ## PRS — Non-Functional
 
 #### REQ-001-PRS-NF001: Framework requirements hold
@@ -292,6 +311,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 - Code scanning shows current findings for the main line.
 - The weekly report lists every newer release and fails only when an update is due or a lookup failed.
 - Pull-request tags older than 30 days are deleted with their attestations; main tags never.
+- Every main tag has a release with generated notes; `pr-` tags have none.
 
 ## Assumptions
 
