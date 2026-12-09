@@ -35,7 +35,9 @@ which apps are in `apps.json`. `README.md` explains tags, use and updates.
 
 - `make help` lists the targets. `make check` runs CI's check job without
   the registry lookup; run it before every commit.
-- `make build` / `make smoke-test` need an amd64 host; CI is the normal path.
+- `make build` / `make smoke-test` / `make site-test` need an amd64 host; CI
+  is the normal path. `tests/scripts.sh` (in `make check`) tests the scripts
+  with stubs; a change to a script's behaviour comes with a case there.
 
 ## Docs
 

@@ -29,6 +29,12 @@ updates:
     groups:
       tools-minor-patch:
         update-types: [minor, patch]
+    # The site test's database and Redis follow frappe_docker, not the newest.
+    ignore:
+      - dependency-name: mariadb
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: redis
+        update-types: [version-update:semver-major, version-update:semver-minor]
     commit-message:
       prefix: ci
       include: scope

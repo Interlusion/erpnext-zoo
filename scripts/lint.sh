@@ -19,7 +19,7 @@ run() { # tool args...: the tool's image with the checkout at /w
 
 run actionlint -color
 run zizmor --offline --no-progress .
-run shellcheck scripts/*.sh resources/*.sh
+run shellcheck scripts/*.sh resources/*.sh tests/*.sh
 run hadolint hadolint Containerfile
 run python scripts/compile-py.sh
 echo "== links"

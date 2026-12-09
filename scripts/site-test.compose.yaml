@@ -1,0 +1,73 @@
+# The site test's stack (scripts/site-test.sh), after frappe_docker's pwd.yml:
+# MariaDB, one Redis for cache and queue, and the image as backend
+# (gunicorn), websocket, worker and nginx frontend. The image has no
+# ENTRYPOINT, so each service names frappe_docker's. Images come from the
+# environment: ZOO_IMAGE (the image under test), MARIADB_IMAGE, REDIS_IMAGE.
+
+x-zoo: &zoo
+  image: ${ZOO_IMAGE:?}
+  pull_policy: missing
+  entrypoint: ["/usr/local/bin/entrypoint.sh"]
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
+    - logs:/home/frappe/frappe-bench/logs
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_started
+
+services:
+  db:
+    image: ${MARIADB_IMAGE:?}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+      - --innodb-snapshot-isolation=OFF
+    environment:
+      MARIADB_ROOT_PASSWORD: admin
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 5s
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    volumes:
+      - db-data:/var/lib/mysql
+
+  redis:
+    image: ${REDIS_IMAGE:?}
+
+  backend:
+    <<: *zoo
+    command: ["start.sh"]
+
+  websocket:
+    <<: *zoo
+    command: ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
+
+  worker:
+    <<: *zoo
+    command: ["bench", "worker", "--queue", "short,default,long"]
+
+  frontend:
+    <<: *zoo
+    command: ["nginx-entrypoint.sh"]
+    environment:
+      BACKEND: backend:8000
+      SOCKETIO: websocket:9000
+      FRAPPE_SITE_NAME_HEADER: test.localhost
+      UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: "off"
+      PROXY_READ_TIMEOUT: 120
+      CLIENT_MAX_BODY_SIZE: 50m
+    depends_on:
+      - backend
+      - websocket
+
+volumes:
+  db-data:
+  sites:
+  logs:

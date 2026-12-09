@@ -8,10 +8,11 @@
 # without a new image creates the release a published tag still lacks.
 # Only the tag of the current inputs (scripts/bench-hash.sh --tag) is marked
 # "Latest", so a release created late for an older tag doesn't take it.
-# --all does this for every main tag in the registry, oldest version first,
-# and fails if one failed. Needs the git history with tags (fetch-depth 0)
-# and, unless --dry-run, gh with contents write (GH_TOKEN). Reads the registry
-# anonymously (the package is public). Run by build.yml on main with --all.
+# --all does this for every published main tag (scripts/main-tags.sh), oldest
+# version first, and fails if one failed. Needs the git history with tags
+# (fetch-depth 0) and, unless --dry-run, gh with contents write (GH_TOKEN).
+# Reads the registry anonymously (the package is public). Run by build.yml on
+# main with --all.
 # Usage: scripts/release.sh <tag>|--all [--dry-run]   (--dry-run prints the notes)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -27,19 +28,11 @@ token=$(curl -fsS --retry 3 "https://ghcr.io/token?scope=repository:$repo:pull" 
 registry() { curl -fsSL --retry 3 -H "Authorization: Bearer $token" "$@"; }
 
 if [[ "$tag" == --all ]]; then
-  # One page of up to 1000 tags; a Link header means there are more, which
-  # would hide tags: fail rather than skip them.
-  headers=$(mktemp)
-  trap 'rm -f "$headers"' EXIT
-  tags=$(registry -D "$headers" "https://ghcr.io/v2/$repo/tags/list?n=1000" | jq -r '.tags[]')
-  if grep -qi '^link:' "$headers"; then
-    echo "the registry lists more than 1000 tags; page through them here" >&2
-    exit 1
-  fi
+  tags=$(scripts/main-tags.sh)
   fail=0
   while read -r t; do
-    scripts/release.sh "$t" "${@:2}" </dev/null || fail=1
-  done < <(grep -E "$tag_re" <<<"$tags" | sort -V)
+    [[ -z "$t" ]] || scripts/release.sh "$t" "${@:2}" </dev/null || fail=1
+  done <<<"$tags"
   exit $fail
 fi
 [[ "$tag" =~ $tag_re ]] || { echo "not a main tag: $tag" >&2; exit 2; }

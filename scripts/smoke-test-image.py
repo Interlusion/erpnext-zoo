@@ -42,25 +42,36 @@ for app, (repo, pin) in zip(installed, PINS):
 	else:
 		print(f"info  {label} {have} (commit pin {pin[:12]})")
 
-# Frappe's own dependency pins hold (an app's range may move a shared package).
+# Requirements: Frappe's own pins hold (ADR-002: an app's range must not move
+# a shared package), and so does every other installed package's (what
+# `pip check` reports; the env may have no pip).
 try:
 	from packaging.requirements import Requirement
 except ImportError:
-	check(False, "packaging is importable (needed to check Frappe's requirements)")
+	check(False, "packaging is importable (needed to check the requirements)")
 else:
-	bad = []
-	for spec in requires("frappe") or []:
-		req = Requirement(spec)
-		if req.marker and not req.marker.evaluate({"extra": ""}):
-			continue
-		try:
-			have = version(req.name)
-		except PackageNotFoundError:
-			bad.append(f"{req.name} missing ({req})")
-			continue
-		if not req.specifier.contains(have, prereleases=True):
-			bad.append(f"{req.name} {have} (Frappe requires {req.specifier})")
+	from importlib.metadata import distributions
+
+	def broken(dist_name, reqs):
+		bad = []
+		for spec in reqs or []:
+			req = Requirement(spec)
+			if req.marker and not req.marker.evaluate({"extra": ""}):
+				continue
+			try:
+				have = version(req.name)
+			except PackageNotFoundError:
+				bad.append(f"{dist_name}: {req.name} missing ({req})")
+				continue
+			if not req.specifier.contains(have, prereleases=True):
+				bad.append(f"{dist_name}: {req.name} {have} (requires {req.specifier})")
+		return bad
+
+	bad = broken("frappe", requires("frappe"))
 	check(not bad, "Frappe's requirements satisfied" + (": " + "; ".join(bad) if bad else ""))
+	names = sorted({d.metadata["Name"] for d in distributions()} - {"frappe"}, key=str.lower)
+	bad = [b for name in names for b in broken(name, requires(name))]
+	check(not bad, f"requirements of the other {len(names)} packages satisfied" + (": " + "; ".join(bad) if bad else ""))
 
 # What frappe_docker's layered image provides.
 check(os.getuid() == 1000, f"runs as uid 1000 (is {os.getuid()})")

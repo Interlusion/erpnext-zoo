@@ -46,6 +46,8 @@ jobs:
       ref: ${{ steps.tag.outputs.ref }}
       build: ${{ steps.tag.outputs.build }}
       push: ${{ steps.tag.outputs.push }}
+      test: ${{ steps.tag.outputs.test }}
+      published: ${{ steps.tag.outputs.published }}
     steps:
       # The full history, for gitleaks.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,6 +61,9 @@ jobs:
       - name: Lint
         run: scripts/lint.sh
 
+      - name: Test the scripts
+        run: tests/scripts.sh
+
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -70,11 +75,15 @@ jobs:
       # nothing, and neither does a tag published before. A manual run on
       # another branch always builds and never pushes. A lookup error fails
       # the run (scripts/tag-status.sh).
+      # A pull request that changes the tests but not the inputs tests the
+      # published image with them (test=true, build=false): a test change is
+      # never merged untried.
       - name: Tag status
         id: tag
         env:
           EVENT: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           tag=$(scripts/bench-hash.sh --tag)
           main_status=$(scripts/tag-status.sh "$IMAGE:$tag")
@@ -94,14 +103,32 @@ jobs:
               [ "$main_status" = exists ] && build=false
             fi
           fi
+          test=$build
+          published=""
           if [ "$build" = false ]; then
+            push=false
             echo "::notice::An image with these inputs is already published; nothing to build."
+            changed=1
+            if [ "$EVENT" = pull_request ]; then
+              changed=0
+              scripts/tests-changed.sh "origin/$BASE_REF" || changed=$?
+              [ "$changed" -le 1 ] || exit 1
+            fi
+            if [ "$changed" -eq 0 ]; then
+              test=true
+              published=$IMAGE:$tag
+              [ "$main_status" = exists ] || published=$ref
+              echo "::notice::The tests changed: testing $published with them."
+            fi
           fi
-          { echo "ref=$ref"; echo "build=$build"; echo "push=$push"; } >> "$GITHUB_OUTPUT"
+          {
+            echo "ref=$ref"; echo "build=$build"; echo "push=$push"
+            echo "test=$test"; echo "published=$published"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     needs: check
-    if: needs.check.outputs.build == 'true'
+    if: needs.check.outputs.test == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     # No id-token or attestations: the apps' code runs here (bench init,
@@ -114,7 +141,9 @@ jobs:
       digest: ${{ steps.push.outputs.digest }}
     env:
       REF: ${{ needs.check.outputs.ref }}
+      BUILD: ${{ needs.check.outputs.build }}
       PUSH: ${{ needs.check.outputs.push }}
+      PUBLISHED: ${{ needs.check.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -141,6 +170,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build
+        if: env.BUILD == 'true'
         env:
           PREFIX: ${{ github.event_name == 'pull_request' && 'pr-' || '' }}
         run: |
@@ -149,12 +179,49 @@ jobs:
           docker builder prune --all --force
           df -h /
 
+      # Only to try changed tests on the published image (BUILD false).
+      - name: Pull the published image
+        if: env.BUILD != 'true'
+        run: |
+          docker pull --quiet "$PUBLISHED"
+          docker tag "$PUBLISHED" "$REF"
+
       - name: Smoke test
         run: scripts/smoke-test.sh "$REF"
+
+      # The smoke test must fail an image that lost an app from apps.txt.
+      - name: Smoke test fails a broken image
+        run: |
+          printf 'FROM %s\nRUN sed -i "$ d" sites/apps.txt\n' "$REF" |
+            docker build --quiet --tag zoo-broken - >/dev/null
+          if scripts/smoke-test.sh zoo-broken > broken.log 2>&1; then
+            cat broken.log
+            echo "::error::The smoke test passed an image without its last app."
+            exit 1
+          fi
+          grep '^FAIL' broken.log
+          docker image rm zoo-broken
+
+      # A site on the image as a user runs it: moved from the newest other
+      # main tag, then created afresh (scripts/site-test.sh).
+      - name: Site test, upgrade
+        run: |
+          tag=${REF##*:}
+          prev=$(scripts/main-tags.sh | grep -vxF "${tag#pr-}" | tail -1)
+          if [ -z "$prev" ]; then
+            echo "No other main tag to upgrade from."
+            exit 0
+          fi
+          scripts/site-test.sh "$REF" --from "$IMAGE:$prev"
+          docker image rm "$IMAGE:$prev"
+
+      - name: Site test
+        run: scripts/site-test.sh "$REF"
 
       # Known vulnerabilities go to code scanning; the run doesn't fail on them.
       # The SBOM lists every OS, Python and Node package.
       - name: Scan and SBOM
+        if: env.BUILD == 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/trivy"
           image=$(scripts/tool.sh trivy)

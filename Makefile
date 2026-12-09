@@ -3,11 +3,12 @@ SHELL := /bin/bash
 IMAGE ?= ghcr.io/interlusion/erpnext-zoo
 TAG := $(shell scripts/bench-hash.sh --tag)
 
-.PHONY: check lint tag updates pin-bases build smoke-test help
+.PHONY: check lint tag updates pin-bases build smoke-test site-test help
 
-## check: what CI's check job runs, except the registry lookup (pins, linters, links)
+## check: what CI's check job runs, except the registry lookup (pins, linters, links, the scripts' tests)
 check: lint
 	scripts/check-pins.sh
+	tests/scripts.sh
 
 ## lint: actionlint, zizmor, shellcheck, hadolint, a Python 3.14 syntax check, the Markdown links and gitleaks (in pinned containers, tools/Dockerfile)
 lint:
@@ -34,6 +35,10 @@ build: check
 ## smoke-test: test a locally built image
 smoke-test:
 	scripts/smoke-test.sh $(IMAGE):$(TAG)
+
+## site-test: run a site on a locally built image (needs docker compose; amd64)
+site-test:
+	scripts/site-test.sh $(IMAGE):$(TAG)
 
 ## help: list the targets
 help:
