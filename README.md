@@ -29,7 +29,7 @@ Besides frappe_docker's layered image, the image has Ghostscript (PDF/A-3 for ZU
 ## Tags
 
 - **`<ERPNext version>-<hash>`**, e.g. `16.60.0-7ac90777a2f11f50`: built from main. The hash covers every input ([scripts/bench-hash.sh](scripts/bench-hash.sh)), so the same inputs give the same tag; a tag is built once and never overwritten. `make tag` prints the tag of a checkout.
-- **`pr-<ERPNext version>-<hash>`**: built from a pull request, to test an image built on it before the merge. Not for use.
+- **`pr-<ERPNext version>-<hash>`**: built from a pull request, to test an image built on it before the merge. Not for use: deleted with its attestations 30 days after the push (`cleanup.yml`, monthly).
 
 There is no `latest`. Refer to a tag by its digest.
 

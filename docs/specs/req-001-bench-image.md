@@ -236,6 +236,17 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 - Verification: test.
 - Evidence: `scripts/check-pins.sh` output.
 
+#### REQ-001-PRS-F011: Pull-request tags expire
+
+**Description**: A monthly job SHALL delete pull-request tags older than 30 days together with their attestations, and SHALL NOT delete a main tag or anything a kept tag refers to. A failed lookup SHALL stop the job before the first deletion.
+
+**Related URS**: REQ-001-URS-F004
+
+**Definition of Done**:
+- An old `pr-` image, its `sha256-<digest>` referrers index and the attestations it lists are deleted; a younger `pr-` image, a version with a main tag and attestations a kept index lists stay; a failed manifest lookup deletes nothing.
+- Verification: test (with a stubbed packages API) and inspection of one scheduled run.
+- Evidence: `scripts/delete-pr-images.sh` output; the Cleanup run log.
+
 ## PRS — Non-Functional
 
 #### REQ-001-PRS-NF001: Framework requirements hold
@@ -280,6 +291,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 - Every published tag verifies with `gh attestation verify`, for provenance and SBOM.
 - Code scanning shows current findings for the main line.
 - The weekly report lists every newer release and fails only when an update is due or a lookup failed.
+- Pull-request tags older than 30 days are deleted with their attestations; main tags never.
 
 ## Assumptions
 
@@ -289,5 +301,4 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 ## Open Questions
 
-- Should old pull-request tags be deleted after a while, and by what?
 - Should the build install Debian's security updates on top of `frappe/base` ([ADR-003](../arc42/adr/ADR-003-scanned-attested-rebuilt-on-demand.md), Alternative 3)?

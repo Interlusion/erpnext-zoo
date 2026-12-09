@@ -45,7 +45,7 @@ A tag with a build number that people raise (`16.60.0-3`) needs a check that eve
 
 - The tag says the ERPNext version, not the rest; the label `io.github.interlusion.erpnext-zoo.apps` and the README say the other versions.
 - A bench change is built twice, on the pull request and on main.
-- `pr-` tags stay in the package; nothing deletes them yet.
+- `pr-` tags stay in the package for 30 to about 60 days: a monthly job deletes those older than 30 days, never on pull-request close, since an image built on one may still pin it after the merge.
 
 ## Reconsideration Triggers
 
