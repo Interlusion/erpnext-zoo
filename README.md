@@ -1,4 +1,4 @@
-# erpnext-zoo
+# ERPNext Zoo
 
 The ERPNext bench image Interlusion builds its own ERPNext image on: Frappe, ERPNext and German bookkeeping apps, baked in at build time on frappe_docker's `frappe/base`, every app pinned to a release tag.
 
