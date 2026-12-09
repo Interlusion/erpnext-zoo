@@ -297,7 +297,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 - GitHub keeps code scanning, artifact attestations and unlimited standard-runner minutes free for public repositories.
 - The SBOM of an image stays under the attestation limit of 16 MB.
-- frappe_docker keeps publishing `frappe/base` per Frappe release and `frappe/build` per ERPNext release.
+- frappe_docker keeps publishing `frappe/base` and `frappe/build` per Frappe release.
 
 ## Open Questions
 

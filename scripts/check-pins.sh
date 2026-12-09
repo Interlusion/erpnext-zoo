@@ -62,7 +62,7 @@ grep -qF "from frappe_docker \`$docker_pin\`'s recipe" README.md || err "README.
 
 # frappe_docker's tagging so far, not a hard rule: warn only.
 [[ "$BASE_TAG" == "$FRAPPE_BRANCH" ]] || echo "::warning::BASE_TAG=$BASE_TAG differs from FRAPPE_BRANCH=$FRAPPE_BRANCH"
-[[ "$BUILD_TAG" == "$erpnext" ]] || echo "::warning::BUILD_TAG=$BUILD_TAG differs from the ERPNext pin $erpnext"
+[[ "$BUILD_TAG" == "$FRAPPE_BRANCH" ]] || echo "::warning::BUILD_TAG=$BUILD_TAG differs from FRAPPE_BRANCH=$FRAPPE_BRANCH"
 
 [[ $fail -eq 0 ]] && echo "Pins OK: $(scripts/bench-hash.sh --tag), Frappe $FRAPPE_BRANCH, ${#urls[@]} apps."
 exit $fail

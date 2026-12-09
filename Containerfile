@@ -23,11 +23,6 @@
 #   - rewrites sites/apps.txt in install order: frappe, then the apps.json
 #     apps in their order (bench writes the directory listing order), failing
 #     when apps/ holds anything else;
-#   - caps app dependencies with a pip/uv constraint during `bench init`
-#     where an app's range would move a Frappe requirement (Frappe's pins
-#     win): holidays<0.110, as ERPNext's develop does; 0.110 needs
-#     python-dateutil 4, Frappe ~=2.9. Remove it once an ERPNext v16 release
-#     caps holidays;
 #   - installs Ghostscript (PDF/A-3 for the e-invoice apps' ZUGFeRD PDFs);
 #   - ends with the bench: no VOLUME, because an image built on it still
 #     writes to sites/ (a VOLUME would discard that), and no ENTRYPOINT or CMD,
@@ -49,11 +44,8 @@ ARG CACHE_BUST
 
 USER frappe
 
-# The constraint caps (header); bench installs with uv, else pip.
 RUN --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=0 \
   : "${CACHE_BUST:?}" && \
-  printf '%s\n' 'holidays<0.110' > /tmp/constraints.txt && \
-  UV_CONSTRAINT=/tmp/constraints.txt PIP_CONSTRAINT=/tmp/constraints.txt \
   bench init --apps_path=/opt/frappe/apps.json \
     --frappe-branch=${FRAPPE_BRANCH} \
     --frappe-path=${FRAPPE_PATH} \
