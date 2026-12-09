@@ -1,0 +1,44 @@
+name: Cleanup
+
+# Monthly: deletes pull-request images (pr-<tag>) older than 30 days with their
+# attestations (scripts/delete-pr-images.sh). Never a main tag: images built
+# on it pin those. Not when a pull request closes: an image built on its
+# pr- tag may still pin it for a while after the merge. A manual run is a dry
+# run unless told otherwise.
+# Deleting needs the repository's Admin role on the package (package
+# settings, "Manage Actions access"); GITHUB_TOKEN acts for the repository.
+
+on:
+  schedule:
+    - cron: "0 6 1 * *" # 1st of the month, 06:00 UTC
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: List what would be deleted, delete nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cleanup
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Delete old pr- images
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+        run: |
+          args=()
+          [ "$DRY_RUN" = true ] && args+=(--dry-run)
+          scripts/delete-pr-images.sh "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
