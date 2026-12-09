@@ -5,8 +5,9 @@ name: Build
 # an SBOM and a provenance attestation:
 # - main (push or manual run): <tag>, when it isn't published yet;
 # - pull requests from branches of this repository: pr-<tag>, so an image
-#   built on it can be tested before the merge. Pull requests from forks and
-#   manual runs on other branches build and test without pushing.
+#   built on it can be tested before the merge; nothing when main has
+#   published these inputs. Pull requests from forks and manual runs on other
+#   branches build and test without pushing.
 # A tag is never overwritten: the same tag means the same inputs.
 
 on:
@@ -69,8 +70,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Builds only a tag that isn't published; a published one was built from
-      # the same inputs. A lookup error fails the run (scripts/tag-status.sh).
+      # Builds only inputs that aren't published yet: a pull request whose
+      # inputs main has published (a change to docs or checks only) builds
+      # nothing, and neither does a tag published before. A manual run on
+      # another branch always builds and never pushes. A lookup error fails
+      # the run (scripts/tag-status.sh).
       - name: Tag status
         id: tag
         env:
@@ -78,20 +82,25 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           tag=$(scripts/bench-hash.sh --tag)
+          main_status=$(scripts/tag-status.sh "$IMAGE:$tag")
+          echo "$IMAGE:$tag: $main_status"
           push=false
+          build=true
           if [ "$EVENT" = pull_request ]; then
             ref=$IMAGE:pr-$tag
             [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && push=true
+            status=$main_status
+            [ "$status" = exists ] || status=$(scripts/tag-status.sh "$ref")
+            [ "$status" = exists ] && build=false
           else
             ref=$IMAGE:$tag
-            [ "$GITHUB_REF" = refs/heads/main ] && push=true
+            if [ "$GITHUB_REF" = refs/heads/main ]; then
+              push=true
+              [ "$main_status" = exists ] && build=false
+            fi
           fi
-          status=$(scripts/tag-status.sh "$ref")
-          echo "$ref: $status"
-          build=true
-          if [ "$status" = exists ]; then
-            build=false
-            echo "::notice::$ref is already published; nothing to build."
+          if [ "$build" = false ]; then
+            echo "::notice::An image with these inputs is already published; nothing to build."
           fi
           { echo "ref=$ref"; echo "build=$build"; echo "push=$push"; } >> "$GITHUB_OUTPUT"
 

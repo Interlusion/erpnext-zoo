@@ -8,17 +8,19 @@ The ERPNext bench image Interlusion builds its own ERPNext image on: Frappe, ERP
 
 ## What's in it
 
-The apps of [apps.json](apps.json), installed in its order after Frappe; their versions are there and in [build.env](build.env).
+The apps of [apps.json](apps.json), installed in this order after Frappe, at the versions of main; CI checks that this table matches `apps.json` and `build.env`. An image's own versions are in its label `io.github.interlusion.erpnext-zoo.apps` and its SBOM.
 
-| App | Licence | Purpose |
-|:--|:--|:--|
-| [frappe](https://github.com/frappe/frappe) | MIT | Framework |
-| [erpnext](https://github.com/frappe/erpnext) | GPL-3.0 | ERP |
-| [erpnext_germany](https://github.com/alyf-de/erpnext_germany) | GPL-3.0 | Summen- und Saldenliste, Zusammenfassende Meldung, EU VAT-ID check, GDPdU export |
-| [erpnext_datev](https://github.com/alyf-de/erpnext_datev) | GPL-3.0 | DATEV CSV export |
-| [eu_einvoice](https://github.com/alyf-de/eu_einvoice) | GPL-3.0 | XRechnung / ZUGFeRD |
-| [banking](https://github.com/alyf-de/banking) | GPL-3.0 | CAMT/MT940 import, reconciliation |
-| [simple_subscription](https://github.com/alyf-de/simple_subscription) | MIT | Recurring invoices |
+| App | Version | Licence | Purpose |
+|:--|:--|:--|:--|
+| [frappe](https://github.com/frappe/frappe) | `v16.60.2` | MIT | Framework |
+| [erpnext](https://github.com/frappe/erpnext) | `v16.60.0` | GPL-3.0 | ERP |
+| [erpnext_germany](https://github.com/alyf-de/erpnext_germany) | `v16.2.2` | GPL-3.0 | Summen- und Saldenliste, Zusammenfassende Meldung, EU VAT-ID check, GDPdU export |
+| [erpnext_datev](https://github.com/alyf-de/erpnext_datev) | `v16.0.2` | GPL-3.0 | DATEV CSV export |
+| [eu_einvoice](https://github.com/alyf-de/eu_einvoice) | `v16.4.0` | GPL-3.0 | XRechnung / ZUGFeRD |
+| [banking](https://github.com/alyf-de/banking) | `v16.7.0` | GPL-3.0 | CAMT/MT940 import, reconciliation |
+| [simple_subscription](https://github.com/alyf-de/simple_subscription) | `v16.1.0` | MIT | Recurring invoices |
+
+Built on `frappe/base:v16.60.2` and `frappe/build:v16.60.0` (by digest, [build.env](build.env)) from frappe_docker `v4.1.0`'s recipe.
 
 banking depends on [fintech](https://www.joonis.de/fintech/) by joonis, under its own licence ("Free To Use But Restricted"); its licence text is in the image with the package (`fintech-*.dist-info/licenses/LICENSE.txt`). Its EBICS module is limited without a paid licence key.
 
