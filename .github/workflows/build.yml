@@ -58,8 +58,8 @@ jobs:
 
       - name: Lint scripts
         run: |
-          docker run --rm -v "$PWD":/w:ro -w /w koalaman/shellcheck:v0.11.0 scripts/*.sh resources/*.sh
-          docker run --rm -v "$PWD":/w:ro -w /w python:3.14.0-slim scripts/compile-py.sh
+          docker run --rm -v "$PWD":/w:ro -w /w koalaman/shellcheck:v0.12.0 scripts/*.sh resources/*.sh
+          docker run --rm -v "$PWD":/w:ro -w /w python:3.14.11-slim scripts/compile-py.sh
 
       - name: Check Markdown links
         run: scripts/check-links.sh

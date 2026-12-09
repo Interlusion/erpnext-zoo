@@ -12,8 +12,8 @@ check: lint
 ## lint: actionlint, shellcheck, a Python 3.14 syntax check and the Markdown links (in containers)
 lint:
 	docker run --rm -v "$(CURDIR)":/repo:ro -w /repo rhysd/actionlint:1.7.12 -color
-	docker run --rm -v "$(CURDIR)":/w:ro -w /w koalaman/shellcheck:v0.11.0 scripts/*.sh resources/*.sh
-	docker run --rm -v "$(CURDIR)":/w:ro -w /w python:3.14.0-slim scripts/compile-py.sh
+	docker run --rm -v "$(CURDIR)":/w:ro -w /w koalaman/shellcheck:v0.12.0 scripts/*.sh resources/*.sh
+	docker run --rm -v "$(CURDIR)":/w:ro -w /w python:3.14.11-slim scripts/compile-py.sh
 	scripts/check-links.sh
 
 ## tag: print the image tag of the current inputs
