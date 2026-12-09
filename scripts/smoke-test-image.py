@@ -79,6 +79,16 @@ check((BENCH / "assets/frappe").is_dir(), "baked assets in frappe-bench/assets")
 check(not (BENCH / "sites/assets").exists(), "no sites/assets (moved to frappe-bench/assets)")
 check((BENCH / "env/bin/gunicorn").is_file(), "env/bin/gunicorn")
 check((BENCH / "apps/frappe/socketio.js").is_file(), "apps/frappe/socketio.js")
+check((BENCH / "apps/frappe/node_modules/socket.io").is_dir(), "apps/frappe/node_modules has socket.io")
+# Only each app's own node_modules (the build removes its frontends').
+nested = []
+for app in (BENCH / "apps").iterdir():
+	for root, dirs, _ in os.walk(app):
+		if "node_modules" in dirs:
+			dirs.remove("node_modules")
+			if Path(root) != app and not os.path.islink(os.path.join(root, "node_modules")):
+				nested.append(os.path.relpath(root, BENCH / "apps") + "/node_modules")
+check(not nested, "no node_modules of the apps' frontends" + (f": {nested[:5]}" if nested else ""))
 for script in ["entrypoint.sh", "start.sh"]:
 	path = Path("/usr/local/bin") / script
 	check(path.is_file() and os.access(path, os.X_OK), f"{path} executable")

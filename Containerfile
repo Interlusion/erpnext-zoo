@@ -25,6 +25,15 @@
 #     app's name is that of the directory bench cloned its URL into (bench
 #     names it after the Python package, not the repository); fails when
 #     apps/ holds a clone of anything else;
+#   - removes the node_modules of the frontends inside the apps (Frappe's
+#     flow, studio and island-toolchain, ERPNext's islands and banking): only
+#     their build used them, about 1.6 GB. Each app's own node_modules stays:
+#     the Socket.IO server, the Website Theme compiler and the browser's
+#     /assets/<app>/node_modules load from it. Frappe Studio can't build the
+#     bundle of a published Studio app, as no bench build can run here;
+#   - moves sites/assets to assets/ in the builder (upstream copies it in
+#     the final stage, which stores the assets twice);
+#   - installs Debian's pending updates on top of frappe/base (ADR-003);
 #   - installs Ghostscript (PDF/A-3 for the e-invoice apps' ZUGFeRD PDFs);
 #   - ends with the bench: no VOLUME, because an image built on it still
 #     writes to sites/ (a VOLUME would discard that), and no ENTRYPOINT or CMD,
@@ -66,6 +75,11 @@ assert sorted(urls) == sorted(clones), f"FRAPPE_PATH and apps.json {urls} vs the
 pathlib.Path("sites/apps.txt").write_text("\n".join(clones[u] for u in urls) + "\n")' && \
   cat sites/apps.txt && \
   find apps -mindepth 1 -path "*/.git" | xargs rm -fr && \
+  for app in apps/*/; do \
+    find "$app" -path "${app}node_modules" -prune -o \
+      -type d -name node_modules -prune -exec rm -rf {} + ; \
+  done && \
+  mv sites/assets assets && \
   chmod -R g=u /home/frappe/frappe-bench
 
 FROM frappe/base:${BASE_TAG}@${BASE_DIGEST} AS bench
@@ -76,11 +90,15 @@ COPY --from=builder --chown=frappe:0 /home/frappe/frappe-bench /home/frappe/frap
 
 WORKDIR /home/frappe/frappe-bench
 
-RUN chmod g=u /home/frappe/frappe-bench && \
-  cp -r /home/frappe/frappe-bench/sites/assets /home/frappe/frappe-bench/assets && \
-  rm -rf /home/frappe/frappe-bench/sites/assets
+RUN chmod g=u /home/frappe/frappe-bench
 
 USER root
+# Debian's pending updates on top of frappe/base, in a layer of their own: the
+# OS packages are as current as the day of the build (ADR-003).
+RUN apt-get update && \
+  DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends && \
+  rm -rf /var/lib/apt/lists/*
+
 # Ghostscript (with its bundled srgb.icc): eu_einvoice converts invoice PDFs to
 # PDF/A-3 before embedding the XML (ZUGFeRD). Without it the app falls back to
 # a plain PDF, which strict validators reject.

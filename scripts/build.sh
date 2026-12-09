@@ -21,6 +21,11 @@ docker buildx build --builder default --platform linux/amd64 --provenance=false 
   --secret id=apps_json,src=apps.json \
   --build-arg CACHE_BUST="$hash" \
   --label org.opencontainers.image.source=https://github.com/Interlusion/erpnext-zoo \
+  --label org.opencontainers.image.url=https://github.com/Interlusion/erpnext-zoo \
+  --label org.opencontainers.image.title=erpnext-zoo \
+  --label org.opencontainers.image.description="ERPNext bench image: Frappe, ERPNext and the apps of apps.json on frappe/base" \
+  --label org.opencontainers.image.base.name="docker.io/frappe/base:$BASE_TAG" \
+  --label org.opencontainers.image.base.digest="$BASE_DIGEST" \
   --label org.opencontainers.image.revision="$(git rev-parse HEAD)" \
   --label org.opencontainers.image.version="${ref##*:}" \
   --label io.github.interlusion.erpnext-zoo.inputs="$hash" \

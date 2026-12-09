@@ -78,7 +78,7 @@ Updating ERPNext:
 3. Check each app for a release that supports the new version.
 4. If the issue lists a newer frappe_docker, compare its `images/layered/Containerfile` and `resources/core/` with the release named in the `Containerfile` header: take over what changed, re-vendor `resources/`, and name the new release in the header.
 
-A rebuild for a security fix without a pin change: raise `BENCH_BUILD` by one. The apps' Python and Node dependencies and Ghostscript are resolved again; the OS packages of `frappe/base` change only with its pin.
+A rebuild for a security fix without a pin change: raise `BENCH_BUILD` by one. The apps' Python and Node dependencies, Debian's updates on top of `frappe/base` and Ghostscript are resolved again.
 
 Commands: `make help`. `make check` runs CI's checks; `make build` needs an amd64 host, CI is the normal path.
 

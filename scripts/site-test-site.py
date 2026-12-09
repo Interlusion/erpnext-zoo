@@ -86,6 +86,16 @@ except Exception as e:
 	check(False, f"print as PDF: {e!r}")
 
 try:
+	theme = frappe.get_doc(
+		{"doctype": "Website Theme", "theme": "Site Test", "custom_scss": "body { color: #123457; }"}
+	).insert()
+	frappe.db.commit()
+	status, css = get(theme.theme_url)
+	check(status == 200 and b"123457" in css, f"Website Theme compiled with node and sass: {theme.theme_url}")
+except Exception as e:
+	check(False, f"Website Theme: {e!r}")
+
+try:
 	job = frappe.enqueue("frappe.utils.now", queue="short", enqueue_after_commit=False)
 
 	def done():

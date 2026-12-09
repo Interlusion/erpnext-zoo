@@ -168,7 +168,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 #### REQ-001-PRS-F004: Pre-publication smoke test
 
-**Description**: Before publishing, the pipeline SHALL run the built image and check: every app is installed, importable and at its pinned version; `sites/apps.txt` lists frappe and the apps of `apps.json` in their order; the framework's requirements hold (REQ-001-PRS-NF001), and so do those of every other installed package; the user has uid 1000; the bench, `sites/`, `sites/apps.txt` and frappe's app belong to group 0 with the owner's rights; the baked assets, `env/bin/gunicorn`, `apps/frappe/socketio.js`, the entrypoint and start scripts exist; `bench`, `node`, `nginx-entrypoint.sh`, `wait-for-it`, `jq`, `mariadb` and `gs` are on the PATH; a PDF/A-3 conversion succeeds (REQ-001-PRS-F007). A failed check SHALL stop the run before the push.
+**Description**: Before publishing, the pipeline SHALL run the built image and check: every app is installed, importable and at its pinned version; `sites/apps.txt` lists frappe and the apps of `apps.json` in their order; the framework's requirements hold (REQ-001-PRS-NF001), and so do those of every other installed package; the user has uid 1000; the bench, `sites/`, `sites/apps.txt` and frappe's app belong to group 0 with the owner's rights; the baked assets, `env/bin/gunicorn`, `apps/frappe/socketio.js` with its Node packages, the entrypoint and start scripts exist, and no frontend inside an app keeps its `node_modules`; `bench`, `node`, `nginx-entrypoint.sh`, `wait-for-it`, `jq`, `mariadb` and `gs` are on the PATH; a PDF/A-3 conversion succeeds (REQ-001-PRS-F007). A failed check SHALL stop the run before the push.
 
 **Related URS**: REQ-001-URS-F003
 
@@ -269,7 +269,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 #### REQ-001-PRS-F013: Pre-publication site test
 
-**Description**: Before publishing, the pipeline SHALL run the built image as frappe_docker's deployment does (MariaDB, Redis, backend, websocket, worker, nginx) and SHALL: create a site with the apps of `sites/apps.txt` in their order; create a site with the newest other main tag and move it to the built image (its `sites/apps.txt`, `bench migrate`, the apps it adds installed); migrate the site; back it up with its files and restore it; and check on it that the installed apps are those of `sites/apps.txt` in their order, a document prints as PDF, a background job runs, and nginx serves a page, the API, a bundle of each app with assets and the Socket.IO handshake. A failed step SHALL stop the run before the push.
+**Description**: Before publishing, the pipeline SHALL run the built image as frappe_docker's deployment does (MariaDB, Redis, backend, websocket, worker, nginx) and SHALL: create a site with the apps of `sites/apps.txt` in their order; create a site with the newest other main tag and move it to the built image (its `sites/apps.txt`, `bench migrate`, the apps it adds installed); migrate the site; back it up with its files and restore it; and check on it that the installed apps are those of `sites/apps.txt` in their order, a document prints as PDF, a Website Theme compiles, a background job runs, and nginx serves a page, the API, a bundle of each app with assets and the Socket.IO handshake. A failed step SHALL stop the run before the push.
 
 **Related URS**: REQ-001-URS-F003
 
@@ -334,4 +334,5 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 ## Open Questions
 
-- Should the build install Debian's security updates on top of `frappe/base` ([ADR-003](../arc42/adr/ADR-003-scanned-attested-rebuilt-on-demand.md), Alternative 3)?
+None.
+

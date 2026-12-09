@@ -23,7 +23,7 @@ Refer to it as `ghcr.io/interlusion/erpnext-zoo:<tag>@sha256:<digest>`. A tag is
 - `sites/apps.txt`: frappe, then the apps of `apps.json` in its order, the order to install them on a site. `sites/common_site_config.json` is `{}`.
 - `assets/`: the built web assets. `sites/assets` is gone; the entrypoint links it to `assets/` at container start, so a `sites` volume never keeps stale assets.
 - `/usr/local/bin/entrypoint.sh` and `start.sh` (frappe_docker's, unchanged), Ghostscript, and what `frappe/base` brings (Node, nginx's entrypoint, `wait-for-it`, `jq`, the MariaDB client).
-- Labels: `io.github.interlusion.erpnext-zoo.apps` (the apps with their pins), `io.github.interlusion.erpnext-zoo.inputs` (the inputs' hash), `org.opencontainers.image.revision` (the commit). Your image inherits them.
+- Labels: `io.github.interlusion.erpnext-zoo.apps` (the apps with their pins), `io.github.interlusion.erpnext-zoo.inputs` (the inputs' hash), `org.opencontainers.image.revision` (the commit), `org.opencontainers.image.base.name` and `.base.digest` (the `frappe/base` it was built on), and the OCI `source`, `url`, `title`, `description` and `version`. Your image inherits them; set your own `title`, `description`, `version` and `url`.
 
 It declares no `VOLUME`, `ENTRYPOINT` or `CMD`: those come last in your image.
 
@@ -49,7 +49,7 @@ RUN env/bin/python -m pip install --quiet --no-cache-dir -e apps/my_app && \
 - **Translations:** `bench compile-po-to-mo` writes into `sites/assets`, so link it to `assets/` for that step, as the entrypoint does at runtime.
 - **Group rights:** files a `RUN` step creates belong to `frappe` without group write; give them `g=u` (for example `find … -newer <marker> -exec chmod g=u {} +`) if the image runs under an arbitrary uid.
 
-An app with web assets needs `bench build`, and with it the toolchain of `frappe/build`, which this image doesn't have. Put such an app into `apps.json` of your own build of this repository instead.
+An app with web assets needs `bench build`, and with it the toolchain of `frappe/build` and the Node packages of the apps' frontends, which this image doesn't have (the `Containerfile` header lists what it removes). Put such an app into `apps.json` of your own build of this repository instead. For the same reason Frappe Studio can't build the bundle of an app published from it.
 
 ## 4. Finish the image
 
