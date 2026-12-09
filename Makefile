@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 
 IMAGE ?= ghcr.io/interlusion/erpnext-zoo
-TAG := $(shell scripts/bench-hash.sh --tag)
+TAG = $(shell scripts/bench-hash.sh --tag)
 
 .PHONY: check lint tag updates pin-bases build smoke-test site-test help
 

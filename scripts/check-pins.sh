@@ -45,6 +45,15 @@ done
 [[ "${BENCH_BUILD:-}" =~ ^[1-9][0-9]*$ ]] || err "BENCH_BUILD='${BENCH_BUILD:-}' is not a positive number"
 [[ "${FRAPPE_BRANCH%%.*}" == "${erpnext%%.*}" ]] ||
   err "Frappe $FRAPPE_BRANCH and ERPNext $erpnext are different major versions"
+# The apps release one line per Frappe major (v16.x for Frappe 16). An app with
+# a version line of its own goes into own_versions (none so far), by its name.
+own_versions=()
+while IFS=$'\t' read -r url branch; do
+  name=${url%/}; name=${name%.git}; name=${name##*/}
+  [[ "$branch" =~ $semver && " ${own_versions[*]} " != *" $name "* ]] || continue
+  [[ "${branch%%.*}" == "${FRAPPE_BRANCH%%.*}" ]] ||
+    err "$name $branch is not of Frappe's major version (${FRAPPE_BRANCH%%.*}); if it has a version line of its own, add it to own_versions"
+done < <(jq -r '.[1:][] | [.url, .branch] | @tsv' apps.json)
 
 # README's version table and base line: the one sanctioned copy of the pins.
 readme_row() { # name version: a row "| [name](url) | `version` |", compared as text

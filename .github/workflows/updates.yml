@@ -78,12 +78,17 @@ jobs:
           fi
           scripts/check-pins.sh
           bot="41898282+github-actions[bot]@users.noreply.github.com"
-          if git rev-parse --verify --quiet "origin/$BRANCH" >/dev/null &&
-            grep -qvxF "$bot" <<<"$(git log --format=%ae "origin/main..origin/$BRANCH")"; then
-            echo "::warning::$BRANCH has commits by others; not overwriting it."
+          # Once merged, the branch has no commit of its own left: free to reuse.
+          others=""
+          if git rev-parse --verify --quiet "origin/$BRANCH" >/dev/null; then
+            others=$(git log --format=%ae "origin/main..origin/$BRANCH" | grep -vxF "$bot" || true)
+          fi
+          if [ -n "$others" ]; then
+            echo "::warning::$BRANCH has commits by others ($(sort -u <<<"$others" | paste -sd, -)); not overwriting it."
             exit 0
           fi
           subject="feat(image): $(sed -n 's/^- \([^ ]*\) [^ ]* → \([^ ,]*\).*/\1 \2/p' report.md | paste -sd, - | sed 's/,/, /g')"
+          [ "$subject" != "feat(image): " ] || subject="feat(image): frappe/base and frappe/build re-pushed"
           git switch --quiet -C "$BRANCH"
           git add apps.json build.env README.md
           git -c user.name="github-actions[bot]" -c user.email="$bot" commit --quiet \

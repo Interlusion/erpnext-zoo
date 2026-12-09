@@ -17,7 +17,7 @@ The apps of [apps.json](apps.json), installed in this order after Frappe, at the
 | [erpnext_germany](https://github.com/alyf-de/erpnext_germany) | `v16.3.0` | GPL-3.0 | Summen- und Saldenliste, Zusammenfassende Meldung, EU VAT-ID check, GDPdU export |
 | [erpnext_datev](https://github.com/alyf-de/erpnext_datev) | `v16.1.0` | GPL-3.0 | DATEV CSV export |
 | [eu_einvoice](https://github.com/alyf-de/eu_einvoice) | `v16.4.0` | GPL-3.0 | XRechnung / ZUGFeRD |
-| [banking](https://github.com/alyf-de/banking) | `v16.8.0` | GPL-3.0 | CAMT/MT940 import, reconciliation |
+| [banking](https://github.com/alyf-de/banking) | `v16.8.0` | GPL-3.0 | EBICS bank connection (paid subscription), bank reconciliation |
 | [simple_subscription](https://github.com/alyf-de/simple_subscription) | `v16.1.0` | MIT | Recurring invoices |
 
 Built on `frappe/base:v16.65.0` and `frappe/build:v16.65.0` (by digest, [build.env](build.env)) from frappe_docker `v4.4.0+f16`'s recipe.
@@ -69,7 +69,7 @@ Known vulnerabilities of the image are in the repository's code scanning, from t
 
 ## Updates
 
-`updates.yml` runs every Monday and keeps one issue, "Upstream updates available", with every newer release within the pinned major versions. An update is due when an app other than ERPNext has a newer release, or when the ERPNext pin is older than 30 days and a newer one exists; the run fails then, and when a lookup failed. Frappe, the base images and frappe_docker follow ERPNext and are only listed.
+`updates.yml` runs every Monday and keeps one issue, "Upstream updates available", with every newer release within the pinned major versions. An update is due when an app other than ERPNext has a newer release, or when the ERPNext pin is older than 30 days and a newer one exists; the run fails then, and when a lookup failed. Frappe, the base images and frappe_docker follow ERPNext and are only listed; but a base image whose tag frappe_docker re-pushed (a new digest, with Debian or Python fixes, say) is due, and the bump writes the new digests.
 
 When something is due, the same run opens or refreshes one pull request from the branch `update/pins` with the due bumps (`scripts/check-updates.sh --write`, also by hand) and starts Build on it. It never overwrites a commit of yours on that branch. For a `pr-` image, close and reopen the pull request: one opened by the workflow starts no `pull_request` run. Where Actions may not create pull requests (the setting "Allow GitHub Actions to create and approve pull requests", which an organisation can lock), the issue links the branch's pull request instead, to open by hand.
 
