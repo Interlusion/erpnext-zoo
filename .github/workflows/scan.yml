@@ -1,0 +1,49 @@
+name: Scan
+
+# Weekly: scans the image of main's current inputs again, so vulnerabilities
+# found after its build show up in code scanning. Nothing to scan while main's
+# tag isn't published yet (Build is still running or failed).
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Monday 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/interlusion/erpnext-zoo
+  # aquasec/trivy 0.77.0
+  TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Scan
+        id: scan
+        run: |
+          ref=$IMAGE:$(scripts/bench-hash.sh --tag)
+          status=$(scripts/tag-status.sh "$ref")
+          if [ "$status" = missing ]; then
+            echo "::notice::$ref isn't published yet; nothing to scan."
+            echo "scanned=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          docker run --rm -v "$PWD":/out "$TRIVY" image --image-src remote \
+            --scanners vuln --format sarif --output /out/trivy.sarif "$ref"
+          echo "scanned=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload scan results
+        if: steps.scan.outputs.scanned == 'true'
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy.sarif
+          category: image

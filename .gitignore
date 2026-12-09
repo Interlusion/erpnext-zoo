@@ -1,0 +1,17 @@
+# editor
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+
+# Per-user Claude Code permissions
+.claude/settings.local.json
+
+# Python
+__pycache__/
+
+# CI output
+*.sarif
+sbom.*.json

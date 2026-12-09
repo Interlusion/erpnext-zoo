@@ -1,0 +1,19 @@
+# Weekly GitHub Actions updates (pinned by commit SHA, the version as a
+# comment), minor/patch grouped, each major its own PR. New releases wait 7
+# days first. Frappe, ERPNext, the apps and the frappe base images are not
+# covered: scripts/check-updates.sh (updates.yml) is the reminder for those.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: ci
+      include: scope

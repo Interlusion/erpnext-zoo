@@ -1,0 +1,92 @@
+"""Runs inside the image (scripts/smoke-test.sh). Prints one line per check
+and exits 1 if any failed. Env: PINS (JSON app -> pin, frappe first, then the
+apps.json apps in their order)."""
+
+import importlib
+import json
+import os
+import re
+import shutil
+import subprocess
+from importlib.metadata import PackageNotFoundError, requires, version
+from pathlib import Path
+
+BENCH = Path("/home/frappe/frappe-bench")
+PINS = json.loads(os.environ["PINS"])
+failures = []
+
+
+def check(ok, msg):
+	print(("ok    " if ok else "FAIL  ") + msg)
+	if not ok:
+		failures.append(msg)
+
+
+# App set: installed, importable, at the pinned version.
+installed = (BENCH / "sites/apps.txt").read_text().split()
+for app, pin in PINS.items():
+	check(app in installed, f"{app} listed in sites/apps.txt")
+	try:
+		have = getattr(importlib.import_module(app), "__version__", "?")
+	except Exception as e:
+		check(False, f"import {app}: {e!r}")
+		continue
+	if re.fullmatch(r"v\d+\.\d+\.\d+", pin):
+		check(have == pin[1:], f"{app} {have} matches pin {pin}")
+	else:
+		print(f"info  {app} {have} (commit pin {pin[:12]})")
+
+# Install order: frappe, then the apps.json apps in their order.
+check(installed == list(PINS), f"sites/apps.txt is {' '.join(installed)} (expected {' '.join(PINS)})")
+
+# Frappe's own dependency pins hold (an app's range may move a shared package).
+try:
+	from packaging.requirements import Requirement
+except ImportError:
+	check(False, "packaging is importable (needed to check Frappe's requirements)")
+else:
+	bad = []
+	for spec in requires("frappe") or []:
+		req = Requirement(spec)
+		if req.marker and not req.marker.evaluate({"extra": ""}):
+			continue
+		try:
+			have = version(req.name)
+		except PackageNotFoundError:
+			bad.append(f"{req.name} missing ({req})")
+			continue
+		if not req.specifier.contains(have, prereleases=True):
+			bad.append(f"{req.name} {have} (Frappe requires {req.specifier})")
+	check(not bad, "Frappe's requirements satisfied" + (": " + "; ".join(bad) if bad else ""))
+
+# What frappe_docker's layered image provides.
+check(os.getuid() == 1000, f"runs as uid 1000 (is {os.getuid()})")
+check((BENCH / "assets/frappe").is_dir(), "baked assets in frappe-bench/assets")
+check(not (BENCH / "sites/assets").exists(), "no sites/assets (moved to frappe-bench/assets)")
+check((BENCH / "env/bin/gunicorn").is_file(), "env/bin/gunicorn")
+check((BENCH / "apps/frappe/socketio.js").is_file(), "apps/frappe/socketio.js")
+for script in ["entrypoint.sh", "start.sh"]:
+	path = Path("/usr/local/bin") / script
+	check(path.is_file() and os.access(path, os.X_OK), f"{path} executable")
+for cmd in ["bench", "node", "nginx-entrypoint.sh", "wait-for-it", "jq", "mariadb", "gs"]:
+	check(shutil.which(cmd) is not None, f"{cmd} on PATH")
+
+# PDF/A-3 conversion the way eu_einvoice does it: srgb.icc from Ghostscript's
+# iccprofiles directory (found via `gs -h`), PDFA_def.ps, pdfwrite.
+try:
+	gs_help = subprocess.run(["gs", "-h"], capture_output=True, text=True, check=True).stdout
+	m = re.search(r"Search path:([\s\S]+) (\/.+\/lib) ([\s\S]+)Ghostscript", gs_help, re.DOTALL)
+	icc_dir = os.path.join(m.group(2).strip()[:-4], "iccprofiles") if m else ""
+	check(os.path.isfile(os.path.join(icc_dir, "srgb.icc")), f"srgb.icc in Ghostscript's iccprofiles ({icc_dir or 'not found'})")
+	pdf = subprocess.run(["gs", "-q", "-sDEVICE=pdfwrite", "-o", "-", "-c", "showpage"], capture_output=True, check=True).stdout
+	pdfa = subprocess.run(
+		["gs", "-q", "-sstdout=%stderr", "-dPDFA=3", "-dBATCH", "-dNOPAUSE", "-dPDFACompatibilityPolicy=2",
+		 "-sColorConversionStrategy=RGB", "--permit-file-read=srgb.icc", "-sDEVICE=pdfwrite",
+		 "-sOutputFile=-", "PDFA_def.ps", "-"],
+		cwd=icc_dir or None, input=pdf, capture_output=True, check=True).stdout
+	check(b"pdfaid" in pdfa, f"PDF/A-3 conversion ({len(pdfa)} bytes, pdfaid marker)")
+except Exception as e:
+	check(False, f"PDF/A-3 conversion: {e!r}")
+
+print(f"\n{len(failures)} check(s) failed" if failures else "\nall checks passed")
+raise SystemExit(1 if failures else 0)

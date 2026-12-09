@@ -1,0 +1,6 @@
+# lychee link check of the Markdown files (https://lychee.cli.rs/usage/config/).
+# Run by CI's check job and `make lint`: local links and their #anchors only,
+# so the check needs no network and never hits a rate limit.
+offline = true
+include_fragments = "full"
+exclude_path = ["\\.git/"]

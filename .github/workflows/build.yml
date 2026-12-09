@@ -1,0 +1,193 @@
+name: Build
+
+# Builds ghcr.io/interlusion/erpnext-zoo:<tag>, the tag from the inputs
+# (scripts/bench-hash.sh --tag), smoke-tests and scans it, and pushes it with
+# an SBOM and a provenance attestation:
+# - main (push or manual run): <tag>, when it isn't published yet;
+# - pull requests from branches of this repository: pr-<tag>, so an image
+#   built on it can be tested before the merge. Pull requests from forks and
+#   manual runs on other branches build and test without pushing.
+# A tag is never overwritten: the same tag means the same inputs.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash # -eo pipefail
+
+env:
+  IMAGE: ghcr.io/interlusion/erpnext-zoo
+  # aquasec/trivy 0.77.0
+  TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      ref: ${{ steps.tag.outputs.ref }}
+      build: ${{ steps.tag.outputs.build }}
+      push: ${{ steps.tag.outputs.push }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check pins
+        run: scripts/check-pins.sh
+
+      # actionlint's container image, pinned to a release.
+      - name: Lint workflows
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
+
+      - name: Lint scripts
+        run: |
+          docker run --rm -v "$PWD":/w:ro -w /w koalaman/shellcheck:v0.11.0 scripts/*.sh resources/*.sh
+          docker run --rm -v "$PWD":/w:ro -w /w python:3.14.0-slim scripts/compile-py.sh
+
+      - name: Check Markdown links
+        run: scripts/check-links.sh
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Builds only a tag that isn't published; a published one was built from
+      # the same inputs. A lookup error fails the run (scripts/tag-status.sh).
+      - name: Tag status
+        id: tag
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          tag=$(scripts/bench-hash.sh --tag)
+          push=false
+          if [ "$EVENT" = pull_request ]; then
+            ref=$IMAGE:pr-$tag
+            [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && push=true
+          else
+            ref=$IMAGE:$tag
+            [ "$GITHUB_REF" = refs/heads/main ] && push=true
+          fi
+          status=$(scripts/tag-status.sh "$ref")
+          echo "$ref: $status"
+          build=true
+          if [ "$status" = exists ]; then
+            build=false
+            echo "::notice::$ref is already published; nothing to build."
+          fi
+          { echo "ref=$ref"; echo "build=$build"; echo "push=$push"; } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      security-events: write
+    env:
+      REF: ${{ needs.check.outputs.ref }}
+      PUSH: ${{ needs.check.outputs.push }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The runner has about 15 GB free, too little for the bench since ERPNext
+      # v16.60.0. Toolchains this job never uses go first, about 22 GB.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build
+        env:
+          PREFIX: ${{ github.event_name == 'pull_request' && 'pr-' || '' }}
+        run: |
+          scripts/build.sh "$IMAGE"
+          docker image inspect "$REF" >/dev/null
+          docker builder prune --all --force
+          df -h /
+
+      - name: Smoke test
+        run: scripts/smoke-test.sh "$REF"
+
+      # Known vulnerabilities go to code scanning; the run doesn't fail on them.
+      # The SBOM lists every OS, Python and Node package.
+      - name: Scan and SBOM
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy"
+          trivy() {
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$RUNNER_TEMP/trivy":/root/.cache/trivy -v "$PWD":/out "$TRIVY" "$@"
+          }
+          trivy image --scanners vuln --format sarif --output /out/trivy.sarif "$REF"
+          trivy image --format cyclonedx --output /out/sbom.cdx.json "$REF"
+          trivy image --scanners vuln --severity HIGH,CRITICAL --format table "$REF" | tail -40
+          ls -l trivy.sarif sbom.cdx.json
+
+      - name: Upload scan results
+        if: env.PUSH == 'true'
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy.sarif
+          category: image
+
+      # Checked again right before the push: never overwrite a tag that
+      # appeared in the meantime, and never on a lookup error.
+      - name: Push
+        id: push
+        if: env.PUSH == 'true'
+        run: |
+          status=$(scripts/tag-status.sh "$REF")
+          if [ "$status" != missing ]; then
+            echo "::error::$REF was published in the meantime ($status). Not pushing."
+            exit 1
+          fi
+          docker push "$REF"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$REF")
+          echo "digest=${digest##*@}" >> "$GITHUB_OUTPUT"
+          echo "Pushed \`$REF\` (\`${digest##*@}\`)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest provenance
+        if: env.PUSH == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest SBOM
+        if: env.PUSH == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: sbom.cdx.json
+          push-to-registry: true

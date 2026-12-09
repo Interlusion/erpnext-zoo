@@ -1,0 +1,44 @@
+name: Upstream updates
+
+# Weekly: lists newer releases of Frappe, ERPNext, each app in apps.json,
+# the frappe/base + frappe/build images and frappe_docker (same major only),
+# and keeps one open issue "Upstream updates available" with the table
+# (closed when everything is current). The run fails only when an update is due or a lookup failed, so
+# GitHub's failed-run email means "act now" (policy in scripts/check-updates.sh
+# and README, "Updates").
+
+on:
+  schedule:
+    - cron: "0 5 * * 1" # Monday 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check for newer releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TITLE: Upstream updates available
+        run: |
+          rc=0
+          scripts/check-updates.sh --fail > report.md || rc=$?
+          cat report.md
+          number=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [ "$rc" -ne 2 ] && grep -q '| update' report.md; then
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body-file report.md
+            else
+              gh issue create --title "$TITLE" --body-file report.md
+            fi
+          elif [ "$rc" -eq 0 ] && [ -n "$number" ]; then
+            gh issue close "$number" --comment "All pins are current."
+          fi
+          exit "$rc"

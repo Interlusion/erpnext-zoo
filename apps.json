@@ -1,0 +1,26 @@
+[
+  {
+    "url": "https://github.com/frappe/erpnext",
+    "branch": "v16.60.0"
+  },
+  {
+    "url": "https://github.com/alyf-de/erpnext_germany",
+    "branch": "v16.2.2"
+  },
+  {
+    "url": "https://github.com/alyf-de/erpnext_datev",
+    "branch": "v16.0.2"
+  },
+  {
+    "url": "https://github.com/alyf-de/eu_einvoice",
+    "branch": "v16.4.0"
+  },
+  {
+    "url": "https://github.com/alyf-de/banking",
+    "branch": "v16.7.0"
+  },
+  {
+    "url": "https://github.com/alyf-de/simple_subscription",
+    "branch": "v16.1.0"
+  }
+]
