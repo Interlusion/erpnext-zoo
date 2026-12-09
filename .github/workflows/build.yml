@@ -148,9 +148,11 @@ jobs:
       PUSH: ${{ needs.check.outputs.push }}
       PUBLISHED: ${{ needs.check.outputs.published }}
     steps:
+      # Two commits: the upgrade site test starts from the first parent's tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
 
       # The bench needs about 20 GB. Runners have had from 15 to over 90 GB
       # free; only below 40 GB do toolchains this job never uses go first
@@ -165,12 +167,6 @@ jobs:
           fi
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h /
-
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build
         if: env.BUILD == 'true'
@@ -205,12 +201,11 @@ jobs:
           grep '^FAIL' broken.log
           docker image rm zoo-broken
 
-      # A site on the image as a user runs it: moved from the newest other
-      # main tag, then created afresh (scripts/site-test.sh).
+      # A site on the image as a user runs it: moved from the tag before this
+      # change (scripts/prev-tag.sh), then created afresh (scripts/site-test.sh).
       - name: Site test, upgrade
         run: |
-          tag=${REF##*:}
-          prev=$(scripts/main-tags.sh | grep -vxF "${tag#pr-}" | tail -1)
+          prev=$(scripts/prev-tag.sh "${REF##*:}")
           if [ -z "$prev" ]; then
             echo "No other main tag to upgrade from."
             exit 0
@@ -252,6 +247,16 @@ jobs:
           path: sbom.cdx.json
           if-no-files-found: error
           retention-days: 7
+
+      # Logged in only now: the apps' code that the build and the tests ran
+      # never had the token that can write packages (the image is public, so
+      # pulling needs none).
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: env.PUSH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       # Checked again right before the push: never overwrite a tag that
       # appeared in the meantime, and never on a lookup error. The last step:
