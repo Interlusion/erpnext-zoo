@@ -1,0 +1,10 @@
+# Architecture Decision Records
+
+Decisions about how the erpnext-zoo image is built, tagged and published. New ADRs: highest number + 1, in the format of ADR-001 (`loxy-skills:managing-docs`). Agent-drafted ADRs say so under Author.
+
+| ADR | Title | Status | Date |
+|:----|:------|:-------|:-----|
+| [ADR-001](ADR-001-tags-from-the-inputs.md) | Tags from the inputs, published once | Proposed | 2026-12-09 |
+| [ADR-002](ADR-002-frappe-requirements-win.md) | Frappe's requirements win over the apps' | Proposed | 2026-12-09 |
+| [ADR-003](ADR-003-scanned-attested-rebuilt-on-demand.md) | Scanned, attested, rebuilt on demand | Proposed | 2026-12-09 |
+| [ADR-004](ADR-004-for-our-own-use.md) | Built for our own use | Proposed | 2026-12-09 |

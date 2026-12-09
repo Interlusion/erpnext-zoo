@@ -1,7 +1,8 @@
 #!/bin/bash
 # Static checks of the inputs, no network: every app in apps.json is pinned to
 # a release tag or a full commit SHA, erpnext first, and build.env agrees with
-# it. Which apps the image holds is decided by its users, not checked here.
+# it, and README.md's version table matches. Which apps the image holds is
+# decided by its users, not checked here.
 # Run by CI and `make check`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -43,6 +44,21 @@ done
 [[ "${BENCH_BUILD:-}" =~ ^[1-9][0-9]*$ ]] || err "BENCH_BUILD='${BENCH_BUILD:-}' is not a positive number"
 [[ "${FRAPPE_BRANCH%%.*}" == "${erpnext%%.*}" ]] ||
   err "Frappe $FRAPPE_BRANCH and ERPNext $erpnext are different major versions"
+
+# README's version table and base line: the one sanctioned copy of the pins.
+readme_row() { # name version
+  grep -qE "^\| \[$1\]\([^)]*\) \| \`$2\` \|" README.md || err "README.md's table lacks $1 at $2"
+}
+readme_row frappe "$FRAPPE_BRANCH"
+while IFS=$'\t' read -r url branch; do
+  name=${url%/}; name=${name%.git}; readme_row "${name##*/}" "$branch"
+done < <(jq -r '.[] | [.url, .branch] | @tsv' apps.json)
+rows=$(grep -cE '^\| \[[a-z_]+\]\([^)]*\) \| `' README.md || true)
+(( rows == ${#urls[@]} + 1 )) || err "README.md's table has $rows apps, apps.json and Frappe make $(( ${#urls[@]} + 1 ))"
+docker_pin=$(sed -n 's/^# Based on frappe_docker \(v[^ ]*\) .*/\1/p' Containerfile)
+grep -qF "Built on \`frappe/base:$BASE_TAG\` and \`frappe/build:$BUILD_TAG\`" README.md ||
+  err "README.md doesn't name frappe/base:$BASE_TAG and frappe/build:$BUILD_TAG"
+grep -qF "from frappe_docker \`$docker_pin\`'s recipe" README.md || err "README.md doesn't name frappe_docker $docker_pin"
 
 # frappe_docker's tagging so far, not a hard rule: warn only.
 [[ "$BASE_TAG" == "$FRAPPE_BRANCH" ]] || echo "::warning::BASE_TAG=$BASE_TAG differs from FRAPPE_BRANCH=$FRAPPE_BRANCH"
