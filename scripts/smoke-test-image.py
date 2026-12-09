@@ -1,6 +1,7 @@
 """Runs inside the image (scripts/smoke-test.sh). Prints one line per check
-and exits 1 if any failed. Env: PINS (JSON app -> pin, frappe first, then the
-apps.json apps in their order)."""
+and exits 1 if any failed. Env: PINS (JSON list of [repository, pin], frappe
+first, then the apps.json apps in their order). An app's name can differ from
+its repository's; the build wrote the names to sites/apps.txt in this order."""
 
 import importlib
 import json
@@ -22,22 +23,24 @@ def check(ok, msg):
 		failures.append(msg)
 
 
-# App set: installed, importable, at the pinned version.
+# App set: one app per pin in install order, frappe first, each importable
+# and at its pin (a swapped order shows as a version mismatch).
 installed = (BENCH / "sites/apps.txt").read_text().split()
-for app, pin in PINS.items():
-	check(app in installed, f"{app} listed in sites/apps.txt")
+check(
+	len(installed) == len(PINS) and installed[:1] == ["frappe"],
+	f"sites/apps.txt is {' '.join(installed)} ({len(PINS)} expected, frappe first)",
+)
+for app, (repo, pin) in zip(installed, PINS):
+	label = app if app == repo else f"{app} ({repo})"
 	try:
 		have = getattr(importlib.import_module(app), "__version__", "?")
 	except Exception as e:
-		check(False, f"import {app}: {e!r}")
+		check(False, f"import {label}: {e!r}")
 		continue
 	if re.fullmatch(r"v\d+\.\d+\.\d+", pin):
-		check(have == pin[1:], f"{app} {have} matches pin {pin}")
+		check(have == pin[1:], f"{label} {have} matches pin {pin}")
 	else:
-		print(f"info  {app} {have} (commit pin {pin[:12]})")
-
-# Install order: frappe, then the apps.json apps in their order.
-check(installed == list(PINS), f"sites/apps.txt is {' '.join(installed)} (expected {' '.join(PINS)})")
+		print(f"info  {label} {have} (commit pin {pin[:12]})")
 
 # Frappe's own dependency pins hold (an app's range may move a shared package).
 try:

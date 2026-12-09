@@ -151,7 +151,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 **Related URS**: REQ-001-URS-F002
 
 **Definition of Done**:
-- Changing an app pin, a `build.env` setting, a non-comment line of the `Containerfile` or a file in `resources/` changes the tag; changing a comment, a doc, a check or a workflow doesn't.
+- Changing an app pin, a `build.env` setting, a non-comment line or parser directive of the `Containerfile`, a non-comment line of `scripts/build.sh` or a file in `resources/` changes the tag; changing a comment, a doc, a check or a workflow doesn't.
 - Verification: test.
 - Evidence: `scripts/bench-hash.sh --tag` output before and after each change.
 

@@ -19,7 +19,7 @@ docker buildx build --builder default --platform linux/amd64 --provenance=false 
   --build-arg FRAPPE_BRANCH --build-arg BASE_TAG --build-arg BASE_DIGEST \
   --build-arg BUILD_TAG --build-arg BUILD_DIGEST \
   --secret id=apps_json,src=apps.json \
-  --build-arg CACHE_BUST="$(sha256sum apps.json | cut -d' ' -f1)" \
+  --build-arg CACHE_BUST="$hash" \
   --label org.opencontainers.image.source=https://github.com/Interlusion/erpnext-zoo \
   --label org.opencontainers.image.revision="$(git rev-parse HEAD)" \
   --label org.opencontainers.image.version="${ref##*:}" \
