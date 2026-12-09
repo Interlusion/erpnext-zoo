@@ -5,7 +5,7 @@
 # build time on frappe/base. It is meant as the base of an image that adds the
 # rest (see README.md): it declares no VOLUME, ENTRYPOINT or CMD.
 #
-# Based on frappe_docker v4.1.0 images/layered/Containerfile (MIT,
+# Based on frappe_docker v4.4.0+f16 images/layered/Containerfile (MIT,
 # LICENSES/frappe_docker-MIT.txt). This header is the complete list of
 # deviations:
 #   - base and build images pinned by tag and digest (BASE_TAG/BASE_DIGEST,
@@ -69,13 +69,14 @@ names = ["frappe"] + [a["url"].rstrip("/").removesuffix(".git").rsplit("/", 1)[-
 dirs = sorted(p.name for p in pathlib.Path("apps").iterdir() if p.is_dir()); \
 assert sorted(names) == dirs, f"apps.json {names} vs apps/ {dirs}"; \
 pathlib.Path("sites/apps.txt").write_text("\n".join(names) + "\n")' && \
-  cat sites/apps.txt
+  cat sites/apps.txt && \
+  chmod -R g=u /home/frappe/frappe-bench
 
 FROM frappe/base:${BASE_TAG}@${BASE_DIGEST} AS bench
 
 USER frappe
 
-COPY --from=builder --chown=frappe:0 --chmod=g=u /home/frappe/frappe-bench /home/frappe/frappe-bench
+COPY --from=builder --chown=frappe:0 /home/frappe/frappe-bench /home/frappe/frappe-bench
 
 WORKDIR /home/frappe/frappe-bench
 

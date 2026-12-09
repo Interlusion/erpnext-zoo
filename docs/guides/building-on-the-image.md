@@ -71,4 +71,4 @@ As frappe_docker's images: the same image runs as backend (`start.sh`, gunicorn 
 
 - [README](../../README.md): contents, versions, tags, verification
 - [REQ-001](../specs/req-001-bench-image.md)
-- frappe_docker: [asset handling](https://github.com/frappe/frappe_docker/blob/v4.1.0/docs/13-explanation/03-asset-handling.md)
+- frappe_docker: [asset handling](https://github.com/frappe/frappe_docker/blob/v4.4.0+f16/docs/13-explanation/03-asset-handling.md)
