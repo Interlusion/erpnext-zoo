@@ -4,7 +4,7 @@ Each `req-NNN-name.md` is the canonical requirement set for one area: URS (what 
 
 | Spec | Area | Status |
 |:--|:--|:--|
-| [REQ-001](req-001-bench-image.md) | The bench image: versions, tags, verification, publication, origin, vulnerabilities, update notices | Draft |
+| [REQ-001](req-001-bench-image.md) | The bench image: versions, tags, verification, publication, origin, vulnerabilities, update notices, releases | Draft |
 
 ## IDs
 

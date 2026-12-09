@@ -9,6 +9,8 @@ name: Build
 #   published these inputs. Pull requests from forks and manual runs on other
 #   branches build and test without pushing.
 # A tag is never overwritten: the same tag means the same inputs.
+# On main, every published tag gets a GitHub release (scripts/release.sh),
+# also one published by an earlier run that has none yet.
 
 on:
   push:
@@ -209,3 +211,26 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           sbom-path: sbom.cdx.json
           push-to-registry: true
+
+  # Runs on main also when nothing was built (the tag was published before),
+  # so a tag without a release gets one; with a release it does nothing.
+  release:
+    needs: [check, build]
+    if: >-
+      always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      && needs.check.result == 'success'
+      && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REF: ${{ needs.check.outputs.ref }}
+        run: scripts/release.sh "${REF##*:}"

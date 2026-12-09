@@ -33,6 +33,8 @@ Besides frappe_docker's layered image, the image has Ghostscript (PDF/A-3 for ZU
 
 There is no `latest`. Refer to a tag by its digest.
 
+Every main tag has a [release](https://github.com/Interlusion/erpnext-zoo/releases) of the same name: digest, attestation check, the versions changed since the previous release and the merged pull requests, generated from the inputs ([ADR-005](docs/arc42/adr/ADR-005-releases-generated-from-the-inputs.md)). Follow `releases.atom` to hear about new tags.
+
 ## Using it
 
 The image ends with the bench: it declares no volume, entrypoint or command, so an image built on it can still add apps and write to `sites/`. That image then declares them, as frappe_docker's layered image does:
