@@ -45,7 +45,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 ## Terms
 
-- **Inputs**: the files that determine the image's content: `apps.json`, the settings in `build.env`, the `Containerfile` without comments, and `resources/` (canonical list: `scripts/bench-hash.sh`). Workflows, checks and docs are not inputs.
+- **Inputs**: the files that determine the image's content: `apps.json`, the settings in `build.env`, the `Containerfile` (without comments, with its parser directives), `scripts/build.sh` (without comments) and `resources/` (canonical list: `scripts/bench-hash.sh`). Workflows, checks and docs are not inputs.
 - **Published**: pushed to `ghcr.io/interlusion/erpnext-zoo`.
 - **Main tag**: a tag published from the main line, `<ERPNext version>-<hash>`; **pull-request tag**: `pr-<ERPNext version>-<hash>`.
 
