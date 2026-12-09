@@ -1,8 +1,8 @@
 name: Build
 
 # Builds ghcr.io/interlusion/erpnext-zoo:<tag>, the tag from the inputs
-# (scripts/bench-hash.sh --tag), smoke-tests and scans it, and pushes it with
-# an SBOM and a provenance attestation:
+# (scripts/bench-hash.sh --tag), smoke-tests and scans it, pushes it, and
+# attests its provenance and SBOM in a job of its own:
 # - main (push or manual run): <tag>, when it isn't published yet;
 # - pull requests from branches of this repository: pr-<tag>, so an image
 #   built on it can be tested before the merge; nothing when main has
@@ -11,6 +11,8 @@ name: Build
 # A tag is never overwritten: the same tag means the same inputs.
 # On main, every published tag gets a GitHub release (scripts/release.sh),
 # also one published by an earlier run that has none yet.
+# When "attest" fails after the push, use "Re-run failed jobs": it attests the
+# pushed digest. A full re-run finds the tag published and builds nothing.
 
 on:
   push:
@@ -111,15 +113,14 @@ jobs:
     if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # No id-token or attestations: the apps' code runs here (bench init,
+    # smoke test); signing happens in "attest", which runs nothing of it.
     permissions:
       contents: read
       packages: write
-      id-token: write
-      attestations: write
-      # The attest actions also record the image as a linked artifact of the
-      # organization (create-storage-record); without it they only warn.
-      artifact-metadata: write
       security-events: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     env:
       REF: ${{ needs.check.outputs.ref }}
       PUSH: ${{ needs.check.outputs.push }}
@@ -179,8 +180,18 @@ jobs:
           sarif_file: trivy.sarif
           category: image
 
+      - name: Keep the SBOM for attest
+        if: env.PUSH == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 7
+
       # Checked again right before the push: never overwrite a tag that
-      # appeared in the meantime, and never on a lookup error.
+      # appeared in the meantime, and never on a lookup error. The last step:
+      # once the tag is pushed, nothing here can fail and leave it unattested.
       - name: Push
         id: push
         if: env.PUSH == 'true'
@@ -195,31 +206,58 @@ jobs:
           echo "digest=${digest##*@}" >> "$GITHUB_OUTPUT"
           echo "Pushed \`$REF\` (\`${digest##*@}\`)." >> "$GITHUB_STEP_SUMMARY"
 
+  # Signs what "build" pushed: provenance and the SBOM, stored with the image.
+  # A job of its own so that "Re-run failed jobs" can attest a pushed tag
+  # (build's outputs and artifacts are kept), and so that the OIDC token
+  # never reaches the apps' code.
+  attest:
+    needs: [check, build]
+    if: needs.check.outputs.push == 'true' && needs.build.outputs.digest != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: write
+      id-token: write
+      attestations: write
+      # The attest actions also record the image as a linked artifact of the
+      # organization (create-storage-record); without it they only warn.
+      artifact-metadata: write
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+
       - name: Attest provenance
-        if: env.PUSH == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.push.outputs.digest }}
+          subject-digest: ${{ needs.build.outputs.digest }}
           push-to-registry: true
 
       - name: Attest SBOM
-        if: env.PUSH == 'true'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.push.outputs.digest }}
+          subject-digest: ${{ needs.build.outputs.digest }}
           sbom-path: sbom.cdx.json
           push-to-registry: true
 
   # Runs on main also when nothing was built (the tag was published before),
-  # so a tag without a release gets one; with a release it does nothing.
+  # and gives every published main tag that has no release one: also a tag
+  # whose release job failed before the next one was pushed.
   release:
-    needs: [check, build]
+    needs: [check, build, attest]
     if: >-
       always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
       && needs.check.result == 'success'
       && (needs.build.result == 'success' || needs.build.result == 'skipped')
+      && (needs.attest.result == 'success' || needs.attest.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -232,5 +270,4 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REF: ${{ needs.check.outputs.ref }}
-        run: scripts/release.sh "${REF##*:}"
+        run: scripts/release.sh --all

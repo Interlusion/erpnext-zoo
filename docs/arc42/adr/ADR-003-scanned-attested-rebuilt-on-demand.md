@@ -49,6 +49,7 @@ The OS packages come from `frappe/base`, pinned by digest; the apps' Python and 
 
 - Code scanning lists findings that can't be fixed here; they are dismissed or wait for upstream.
 - The SBOM attestation fails if the SBOM exceeds 16 MB (GitHub's limit).
+- The attestations follow the push, in a job of their own that runs none of the apps' code. When that job fails, "Re-run failed jobs" attests the pushed digest; a full re-run finds the tag published and builds nothing, which would leave it unattested.
 
 ## Reconsideration Triggers
 
