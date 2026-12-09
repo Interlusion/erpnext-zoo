@@ -34,6 +34,10 @@ The OS packages come from `frappe/base`, pinned by digest; the apps' Python and 
 
 **Not decided**: fresher OS packages, but the build then depends on the day, and `frappe/base` follows Frappe's releases closely. Revisit with trigger 1.
 
+### Alternative 4: Pin apt's Ghostscript version
+
+**Rejected because**: Debian drops old versions from its mirror, so a pin would break builds; decision 4 deliberately lets a `BENCH_BUILD` rebuild take a newer Ghostscript with its security fixes, and the smoke test checks the PDF/A-3 conversion. Revisit with trigger 3.
+
 ## Consequences
 
 ### Positive
@@ -52,6 +56,7 @@ Revisit this decision when:
 
 1. A critical OS vulnerability stays open in `frappe/base` for more than two weeks.
 2. GitHub's attestations or code scanning stop being free for public repositories.
+3. A Ghostscript update breaks the PDF/A-3 conversion.
 
 ## Compliance
 
