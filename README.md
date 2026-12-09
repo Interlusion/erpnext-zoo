@@ -74,6 +74,10 @@ A rebuild for a security fix without a pin change: raise `BENCH_BUILD` by one. T
 
 Commands: `make help`. `make check` runs CI's checks; `make build` needs an amd64 host, CI is the normal path.
 
+## Docs
+
+[docs/](docs/README.md): [building your own image on it](docs/guides/building-on-the-image.md), the requirements ([REQ-001](docs/specs/req-001-bench-image.md)) and the decisions ([ADRs](docs/arc42/adr/README.md)).
+
 ## Sources and licences
 
 This repository is MIT ([LICENSE](LICENSE)); the Containerfile and `resources/` derive from [frappe_docker](https://github.com/frappe/frappe_docker), MIT ([LICENSES/frappe_docker-MIT.txt](LICENSES/frappe_docker-MIT.txt)). The image holds the apps above under their own licences. The source of every image: the commit in its label `org.opencontainers.image.revision`, whose `apps.json` and `build.env` name the public release tags it was built from.

@@ -37,6 +37,19 @@ which apps are in `apps.json`. `README.md` explains tags, use and updates.
   the registry lookup; run it before every commit.
 - `make build` / `make smoke-test` need an amd64 host; CI is the normal path.
 
+## Docs
+
+- Index: `docs/README.md` (with "Where facts live"); layout and lifecycle
+  follow `loxy-skills:managing-docs`: ADRs in `docs/arc42/adr/`, guides in
+  `docs/guides/`, specs in `docs/specs/` (`loxy-skills:specifying-requirements`).
+- **One home per fact**: change it there; elsewhere name it and link.
+- Docs an agent drafts say so (Author "loxy (drafted with Claude)"). New
+  ADRs start as Proposed and become Accepted when the maintainer accepts them;
+  specs stay Draft until accepted.
+- Requirement IDs always carry the spec's ID (`REQ-001-PRS-F003`), also in
+  code comments and commits; outside this repository with the project code
+  `ZOO` (`ZOO-REQ-001-PRS-F003`).
+
 ## Conventions
 
 - Conventional Commits: `feat`, `fix`, `docs`, `ci`, `chore`, `refactor`.
@@ -45,4 +58,5 @@ which apps are in `apps.json`. `README.md` explains tags, use and updates.
 - Keep scripts and agents off `api.github.com` (60 requests/h unauthenticated):
   use `git ls-remote`, `raw.githubusercontent.com`, `releases.atom`.
 - Workflows are linted by actionlint, scripts by shellcheck (both in CI).
-- Markdown links are relative; `scripts/check-links.sh` checks them.
+- Markdown links are relative, never wiki-links; `scripts/check-links.sh`
+  checks them.

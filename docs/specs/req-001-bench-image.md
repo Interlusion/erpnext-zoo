@@ -1,0 +1,293 @@
+# Bench Image — Requirement Specification
+
+| Meta | Value |
+|:-----|:------|
+| **Status** | Draft |
+| **Version** | 0.1 |
+| **Date** | 2026-12-09 |
+| **Code** | ZOO |
+
+## Intended Use
+
+The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`, installed at build time on frappe_docker's `frappe/base`, published publicly as `ghcr.io/interlusion/erpnext-zoo`. It is the base of other images, first Interlusion's own ERPNext image, which add their apps and scripts and run it. One maintainer keeps it, with AI agents doing much of the change work. Out of scope: running ERPNext, sites, their data and deployment; the choice of apps, which the image built on it makes ([ADR-004](../arc42/adr/ADR-004-for-our-own-use.md)); support for others; platforms other than linux/amd64. Key constraints: a published tag is never rebuilt, an image is verified before it is published, and the repository holds nothing about the sites of its users.
+
+## Personas
+
+### REQ-001-P1. The maintainer
+
+- **Role**: Keeps the pins current and releases the image; maintains the image built on it as well.
+- **Expectations**: An update is a small, reviewable change; the tag says which inputs made it.
+- **Pain points**: ERPNext releases almost weekly; the apps release on their own schedules.
+- **Underlying fear**: A broken or vulnerable image that every image built on it inherits unnoticed.
+
+### REQ-001-P2. The builder of an image on it
+
+- **Role**: Builds an image `FROM` this one, pinned by digest, and tests it on a site before deploying.
+- **Expectations**: The image holds exactly what its tag stands for; its origin and contents can be checked.
+- **Pain points**: Can't see from outside what changed between two tags.
+- **Underlying fear**: Pulling an image that changed under the same tag, or that came from elsewhere.
+
+## User Stories
+
+- REQ-001-P1-1. As the maintainer, I need each tag to stand for exactly one set of inputs so that a published image never changes under its tag.
+- REQ-001-P1-2. As the maintainer, I need an image verified before it is published so that a build that succeeded but lost an app or broke a dependency never reaches anyone.
+- REQ-001-P1-3. As the maintainer, I need to hear about upstream releases that need action, without weekly noise.
+- REQ-001-P1-4. As the maintainer, I need to see known vulnerabilities in the image, also those found after its build.
+- REQ-001-P2-1. As the builder of an image on it, I need to test a change to the bench before it is merged, from my own pull request.
+- REQ-001-P2-2. As the builder of an image on it, I need to verify where an image came from and what it contains.
+
+## Requirement Rules
+
+- SHALL = mandatory · SHOULD = recommended · MAY = optional
+- Every SHALL verifiable (test / benchmark / inspection / analysis)
+- One requirement = one idea
+
+## Terms
+
+- **Inputs**: the files that determine the image's content: `apps.json`, the settings in `build.env`, the `Containerfile` without comments, and `resources/` (canonical list: `scripts/bench-hash.sh`). Workflows, checks and docs are not inputs.
+- **Published**: pushed to `ghcr.io/interlusion/erpnext-zoo`.
+- **Main tag**: a tag published from the main line, `<ERPNext version>-<hash>`; **pull-request tag**: `pr-<ERPNext version>-<hash>`.
+
+## URS — Functional
+
+#### REQ-001-URS-F001: Exact upstream versions
+
+**Description**: The image SHALL be built from exact upstream versions: release tags or full commit identifiers for the framework and the apps, content digests for the base images.
+
+**Related User Stories**: REQ-001-P1-1, REQ-001-P2-2 | **Rationale**: A moving reference builds different code from the same inputs.
+
+#### REQ-001-URS-F002: One tag, one set of inputs
+
+**Description**: Each published tag SHALL stand for exactly one set of inputs and SHALL never be replaced.
+
+**Related User Stories**: REQ-001-P1-1 | **Rationale**: Images built on it pin a tag; a replaced tag would change their content without a change of theirs ([ADR-001](../arc42/adr/ADR-001-tags-from-the-inputs.md)).
+
+#### REQ-001-URS-F003: Verified before publication
+
+**Description**: An image SHALL be verified before it is published: the app set and versions, the install order, the framework's requirements, the tools of frappe_docker's layered image, and PDF/A-3 conversion.
+
+**Related User Stories**: REQ-001-P1-2 | **Rationale**: A build can succeed and still produce an image with a missing app, a stale version or a broken dependency.
+
+#### REQ-001-URS-F004: Publication
+
+**Description**: Main tags SHALL be published only from the main line. A pull request from a branch of the repository SHALL be able to publish a pull-request tag; a pull request from a fork SHALL NOT publish.
+
+**Related User Stories**: REQ-001-P1-1, REQ-001-P2-1 | **Rationale**: Main tags must come from reviewed code; an image built on this one tests a bench change before the merge.
+
+#### REQ-001-URS-F005: Upstream release notice
+
+**Description**: At least once a week the maintainer SHALL be notified when an update is due (an app other than ERPNext has a newer release, or the ERPNext pin is older than 30 days and a newer release exists) or when the lookup failed; all newer releases within the pinned major versions SHALL be listed in one place.
+
+**Related User Stories**: REQ-001-P1-3 | **Rationale**: No dependency bot covers Frappe, ERPNext, Frappe apps, the frappe base images or frappe_docker, and ERPNext releases too often to notify on every release.
+
+#### REQ-001-URS-F006: PDF/A-3 conversion
+
+**Description**: The image SHALL be able to convert PDFs to PDF/A-3, as the e-invoice apps need for ZUGFeRD.
+
+**Related User Stories**: REQ-001-P1-2 | **Rationale**: Strict ZUGFeRD validators reject plain PDFs; `frappe/base` lacks the converter.
+
+#### REQ-001-URS-F007: Verifiable origin and contents
+
+**Description**: Each published image SHALL carry signed evidence of the repository, commit and workflow that built it, and a list of the packages it contains.
+
+**Related User Stories**: REQ-001-P2-2 | **Rationale**: An image pulled by digest still needs proof that this repository built it, and a package list to check it against a vulnerability.
+
+#### REQ-001-URS-F008: Known vulnerabilities visible
+
+**Description**: Known vulnerabilities of the main line's image SHALL be visible to the maintainer, also those published after the image was built.
+
+**Related User Stories**: REQ-001-P1-4 | **Rationale**: Vulnerabilities are found every week; most are fixed upstream and reach the image with a new pin ([ADR-003](../arc42/adr/ADR-003-scanned-attested-rebuilt-on-demand.md)).
+
+## URS — Non-Functional
+
+#### REQ-001-URS-NF001: Framework dependency integrity
+
+**Description**: The image SHALL satisfy every Python dependency version the Frappe framework declares, also when an app declares a conflicting range.
+
+**Related User Stories**: REQ-001-P1-2 | **Rationale**: The framework is tested against its own pins; apps are not ([ADR-002](../arc42/adr/ADR-002-frappe-requirements-win.md)).
+
+#### REQ-001-URS-NF002: Platform
+
+**Description**: The image SHALL run on linux/amd64.
+
+**Related User Stories**: REQ-001-P2-1 | **Rationale**: The platform its users run ([ADR-004](../arc42/adr/ADR-004-for-our-own-use.md)).
+
+#### REQ-001-URS-NF003: Nothing about the sites of its users
+
+**Description**: The repository and the image SHALL hold no detail of a site that uses the image: no hostnames, companies, master data, deployment details or secrets.
+
+**Related User Stories**: REQ-001-P2-2 | **Rationale**: The repository and the image are public.
+
+#### REQ-001-URS-NF004: Build duration
+
+**Description**: A build SHOULD finish within 30 minutes on a GitHub-hosted runner.
+
+**Related User Stories**: REQ-001-P2-1 | **Rationale**: A bench change waits on two builds (pull request and main line).
+
+## PRS — Functional
+
+#### REQ-001-PRS-F001: Exact pins
+
+**Description**: The pipeline SHALL reject: an app pinned to anything other than a `vX.Y.Z` tag or a full commit SHA; an app list that doesn't start with ERPNext or lists an app twice; an ERPNext pin that is not a `vX.Y.Z` tag; a framework or base image version that is not an exact `vX.Y.Z` tag; a base image without a sha256 digest; Frappe and ERPNext of different major versions.
+
+**Related URS**: REQ-001-URS-F001
+
+**Definition of Done**:
+- Each violation fails with a message naming the entry.
+- Verification: test.
+- Evidence: `scripts/check-pins.sh` output.
+
+#### REQ-001-PRS-F002: Tag from the inputs
+
+**Description**: The tag SHALL be the ERPNext version followed by the first 16 hex characters of a sha256 over the inputs, so that any change to an input changes the tag and a change to anything else doesn't.
+
+**Related URS**: REQ-001-URS-F002
+
+**Definition of Done**:
+- Changing an app pin, a `build.env` setting, a non-comment line of the `Containerfile` or a file in `resources/` changes the tag; changing a comment, a doc, a check or a workflow doesn't.
+- Verification: test.
+- Evidence: `scripts/bench-hash.sh --tag` output before and after each change.
+
+#### REQ-001-PRS-F003: Published tags are never replaced
+
+**Description**: The pipeline SHALL build a tag only when it isn't published, SHALL check again right before the push that it doesn't exist, and SHALL stop when the registry can't be queried.
+
+**Related URS**: REQ-001-URS-F002
+
+**Definition of Done**:
+- A tag that exists, or a lookup that fails, never leads to a push.
+- Verification: test (lookup of an existing tag, a missing tag and without registry access) and inspection of a main-line run for a published tag.
+- Evidence: `scripts/tag-status.sh` output; run logs.
+
+#### REQ-001-PRS-F004: Pre-publication smoke test
+
+**Description**: Before publishing, the pipeline SHALL run the built image and check: every app is installed, importable and at its pinned version; `sites/apps.txt` lists frappe and the apps of `apps.json` in their order; the framework's requirements hold (REQ-001-PRS-NF001); the user has uid 1000; the baked assets, `env/bin/gunicorn`, `apps/frappe/socketio.js`, the entrypoint and start scripts exist; `bench`, `node`, `nginx-entrypoint.sh`, `wait-for-it`, `jq`, `mariadb` and `gs` are on the PATH; a PDF/A-3 conversion succeeds (REQ-001-PRS-F007). A failed check SHALL stop the run before the push.
+
+**Related URS**: REQ-001-URS-F003
+
+**Definition of Done**:
+- The smoke test prints one line per check and exits non-zero on any failure.
+- Verification: test (against a passing and a deliberately broken image).
+- Evidence: smoke-test output in the build log.
+
+#### REQ-001-PRS-F005: Publication rules
+
+**Description**: The pipeline SHALL push a main tag only from the main line, a pull-request tag only for a pull request whose branch is in the repository, and nothing for a pull request from a fork or a manual run on another branch. A pull request whose inputs the main line has published SHALL build nothing.
+
+**Related URS**: REQ-001-URS-F004
+
+**Definition of Done**:
+- A main-line run for new inputs pushes `<tag>`; a pull request from a branch pushes `pr-<tag>`; a fork's pull request and a manual run on a branch build and test without pushing; a pull request that changes only docs builds nothing.
+- Verification: inspection of one run of each kind.
+- Evidence: GitHub Actions run logs.
+
+#### REQ-001-PRS-F006: Weekly update report
+
+**Description**: A scheduled job SHALL run weekly and list each pin, including frappe_docker, with its latest release within the same major version in a single issue, which it updates or closes. The job SHALL fail when an update is due (REQ-001-URS-F005) or a lookup failed, and pass otherwise.
+
+**Related URS**: REQ-001-URS-F005
+
+**Definition of Done**:
+- An outdated app pin fails the job; an ERPNext pin younger than 30 days with a newer release passes and is listed; an ERPNext pin older than 30 days fails; blocked network access fails.
+- Verification: test.
+- Evidence: `scripts/check-updates.sh --fail` exit codes for the four cases; the issue on GitHub.
+
+#### REQ-001-PRS-F007: PDF/A conversion available
+
+**Description**: The image SHALL include Ghostscript with its sRGB profile in Ghostscript's `iccprofiles` directory, so a PDF converts to PDF/A-3 the way eu_einvoice converts it.
+
+**Related URS**: REQ-001-URS-F006
+
+**Definition of Done**:
+- The smoke test converts a PDF that way and finds the PDF/A identification.
+- Verification: test.
+- Evidence: smoke-test output.
+
+#### REQ-001-PRS-F008: Attestations
+
+**Description**: Every published tag SHALL have a signed provenance attestation and a signed CycloneDX SBOM attestation, stored in the registry with the image.
+
+**Related URS**: REQ-001-URS-F007
+
+**Definition of Done**:
+- `gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> --owner Interlusion` succeeds, with and without `--predicate-type https://cyclonedx.org/bom`.
+- Verification: test on a published tag.
+- Evidence: the command's output.
+
+#### REQ-001-PRS-F009: Vulnerability scan
+
+**Description**: Every build SHALL scan the image for known vulnerabilities, and a weekly job SHALL scan the main line's published image again; the results SHALL go to the repository's code scanning without failing the run.
+
+**Related URS**: REQ-001-URS-F008
+
+**Definition of Done**:
+- Code scanning shows the scanner's results for the main line, dated by the last build or weekly scan.
+- Verification: inspection.
+- Evidence: the repository's code scanning page; the Build and Scan run logs.
+
+#### REQ-001-PRS-F010: Versions in the README
+
+**Description**: The README SHALL list the main line's exact versions of Frappe, every app, the base images and frappe_docker, and the pipeline SHALL fail when they differ from the inputs.
+
+**Related URS**: REQ-001-URS-F001
+
+**Definition of Done**:
+- A README version that differs from `apps.json` or `build.env`, or an app missing from the table, fails the check.
+- Verification: test.
+- Evidence: `scripts/check-pins.sh` output.
+
+## PRS — Non-Functional
+
+#### REQ-001-PRS-NF001: Framework requirements hold
+
+**Description**: The build SHALL cap an app's dependency where its range would move a framework requirement, each cap listed in the `Containerfile` header, and the smoke test SHALL check every requirement the framework declares for the image's platform.
+
+**Related URS**: REQ-001-URS-NF001
+
+**Definition of Done**:
+- Every Frappe requirement is installed in a version its specifier allows.
+- Verification: test.
+- Evidence: the "Frappe's requirements satisfied" line of the smoke test.
+
+#### REQ-001-PRS-NF002: amd64 image
+
+**Description**: The pipeline SHALL build and publish a linux/amd64 image.
+
+**Related URS**: REQ-001-URS-NF002
+
+**Definition of Done**:
+- The published image's platform is linux/amd64.
+- Verification: inspection (`docker buildx imagetools inspect`).
+- Evidence: registry metadata.
+
+#### REQ-001-PRS-NF003: No site details
+
+**Description**: Secret scanning with push protection SHALL be on for the repository, and changes SHALL be reviewed for site details before they are merged.
+
+**Related URS**: REQ-001-URS-NF003
+
+**Definition of Done**:
+- The repository's security settings show secret scanning and push protection on; a search of the repository for the hostnames and company names of its known users finds nothing.
+- Verification: inspection.
+- Evidence: the settings page; the search output in the pull request.
+
+## Acceptance Criteria Summary
+
+- `scripts/check-pins.sh` rejects every kind of loose pin and a README table that differs from the inputs.
+- The tag changes with every input and with nothing else.
+- No run pushes a tag that exists or that it couldn't look up; forks never push.
+- The smoke test fails on a missing app, a wrong version, a broken Frappe requirement, a missing tool or a failed PDF/A-3 conversion.
+- Every published tag verifies with `gh attestation verify`, for provenance and SBOM.
+- Code scanning shows current findings for the main line.
+- The weekly report lists every newer release and fails only when an update is due or a lookup failed.
+
+## Assumptions
+
+- GitHub keeps code scanning, artifact attestations and unlimited standard-runner minutes free for public repositories.
+- The SBOM of an image stays under the attestation limit of 16 MB.
+- frappe_docker keeps publishing `frappe/base` per Frappe release and `frappe/build` per ERPNext release.
+
+## Open Questions
+
+- Should old pull-request tags be deleted after a while, and by what?
+- Should the build install Debian's security updates on top of `frappe/base` ([ADR-003](../arc42/adr/ADR-003-scanned-attested-rebuilt-on-demand.md), Alternative 3)?
