@@ -114,6 +114,9 @@ jobs:
       packages: write
       id-token: write
       attestations: write
+      # The attest actions also record the image as a linked artifact of the
+      # organization (create-storage-record); without it they only warn.
+      artifact-metadata: write
       security-events: write
     env:
       REF: ${{ needs.check.outputs.ref }}
