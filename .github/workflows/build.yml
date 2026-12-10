@@ -9,8 +9,8 @@ name: Build
 #   published these inputs. Pull requests from forks and manual runs on other
 #   branches build and test without pushing.
 # A tag is never overwritten: the same tag means the same inputs.
-# On main, every published tag gets a GitHub release (scripts/release.sh),
-# also one published by an earlier run that has none yet.
+# On main, the tag of main's inputs gets a GitHub release (scripts/release.sh)
+# unless it has one, also when an earlier run published the tag.
 # When "attest" fails after the push, use "Re-run failed jobs": it attests the
 # pushed digest. A full re-run finds the tag published and builds nothing.
 
@@ -330,8 +330,9 @@ jobs:
           done
 
   # Runs on main also when nothing was built (the tag was published before),
-  # and gives every published main tag that has no release one: also a tag
-  # whose release job failed before the next one was pushed.
+  # so a failed release is created by "Re-run failed jobs" or the next run on
+  # main with the same inputs. Only the current tag: GitHub refuses this
+  # token a git tag on an older commit whose workflows differ from main's.
   release:
     needs: [check, build, attest]
     if: >-
@@ -352,4 +353,5 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: scripts/release.sh --all
+          REF: ${{ needs.check.outputs.ref }}
+        run: scripts/release.sh "${REF##*:}"

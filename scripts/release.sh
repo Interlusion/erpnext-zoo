@@ -5,19 +5,17 @@
 # digest, the attestation check, the versions that changed since the previous
 # release, and the merged pull requests (GitHub's generated notes). A tag
 # that has a release is left alone, so a rerun changes nothing and a merge
-# without a new image creates the release a published tag still lacks.
-# Only the tag of the current inputs (scripts/bench-hash.sh --tag) is marked
-# "Latest", so a release created late for an older tag doesn't take it.
-# --all does this for every published main tag (scripts/main-tags.sh), oldest
-# version first, and fails if one failed. Needs the git history with tags
-# (fetch-depth 0) and, unless --dry-run, gh with contents write (GH_TOKEN).
-# Reads the registry anonymously (the package is public). Run by build.yml on
-# main with --all.
-# Usage: scripts/release.sh <tag>|--all [--dry-run]   (--dry-run prints the notes)
+# without a new image creates the release its tag still lacks. Only the tag
+# of the current inputs (scripts/bench-hash.sh --tag) is marked "Latest", so
+# a release created by hand for an older tag doesn't take it. Needs the git
+# history with tags (fetch-depth 0) and, unless --dry-run, gh with contents
+# write (GH_TOKEN). Reads the registry anonymously (the package is public).
+# Run by build.yml on main with the tag of main's inputs.
+# Usage: scripts/release.sh <tag> [--dry-run]   (--dry-run prints the notes)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-tag=${1:?usage: $0 <tag>|--all [--dry-run]}
+tag=${1:?usage: $0 <tag> [--dry-run]}
 dry_run=false
 [[ "${2:-}" == --dry-run ]] && dry_run=true
 image=ghcr.io/interlusion/erpnext-zoo
@@ -27,14 +25,6 @@ tag_re='^[0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{16}$'
 token=$(curl -fsS --retry 3 "https://ghcr.io/token?scope=repository:$repo:pull" | jq -r .token)
 registry() { curl -fsSL --retry 3 -H "Authorization: Bearer $token" "$@"; }
 
-if [[ "$tag" == --all ]]; then
-  tags=$(scripts/main-tags.sh)
-  fail=0
-  while read -r t; do
-    [[ -z "$t" ]] || scripts/release.sh "$t" "${@:2}" </dev/null || fail=1
-  done <<<"$tags"
-  exit $fail
-fi
 [[ "$tag" =~ $tag_re ]] || { echo "not a main tag: $tag" >&2; exit 2; }
 
 if ! $dry_run; then

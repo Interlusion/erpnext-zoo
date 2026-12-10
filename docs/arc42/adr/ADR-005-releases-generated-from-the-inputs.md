@@ -15,7 +15,7 @@ A builder of an image on this one can't see from outside what changed between tw
 1. **Every main tag gets a GitHub release**, created by the Build workflow on main after the push (`scripts/release.sh`). `pr-` tags get none.
 2. **The release and its git tag carry the image tag's name** and point at the commit the image was built from (its label `org.opencontainers.image.revision`).
 3. **The notes are generated, not written**: the image reference with digest, the attestation check, the versions that changed since the previous release (from `apps.json`, `build.env` and the `Containerfile` header of both commits), and the merged pull requests (GitHub's generated notes).
-4. **The job runs on every main run that passed its check**, also when nothing was built: every published main tag without a release gets one (also an older tag whose release job failed), a tag with a release is left alone. Only the release of the current inputs is marked latest.
+4. **The job runs on every main run that passed its check**, also when nothing was built, for the tag of main's current inputs: it gets a release unless it has one, so "Re-run failed jobs" or the next run with the same inputs makes up a failed one. Only that release is marked latest. Older tags are not looked at: GitHub refuses the workflow's token a git tag on a commit whose workflow files differ from main's (HTTP 403).
 5. **No `CHANGELOG.md`.**
 
 ## Alternatives Considered
@@ -38,6 +38,7 @@ A builder of an image on this one can't see from outside what changed between tw
 ### Negative
 
 - The Build workflow gets `contents: write` in one job.
+- A release that failed and whose inputs changed before it was made up is created by hand (`scripts/release.sh <tag>` with a maintainer's login).
 - A rebuild without a version change (`BENCH_BUILD`, a `Containerfile` change) shows no version row; its pull requests explain it.
 
 ## Reconsideration Triggers

@@ -231,8 +231,6 @@ has "  the changed app pin" "| $app | \`$pin\` | \`$pin_next\` |"
 has "  the changed BENCH_BUILD" '| BENCH_BUILD | `1` | `2` |'
 lacks "  no unchanged pin" "| erpnext |"
 has "  the attestation check" "--repo Interlusion/erpnext-zoo --source-ref refs/heads/main"
-expect 0 "--all covers the main tags only" scripts/release.sh --all --dry-run
-[[ $(grep -c '^`ghcr' <<<"$out") -eq 2 ]] && ok "  two releases, no pr- or sha256- tag" || bad "  --all made $(grep -c '^`ghcr' <<<"$out") releases"
 echo "0000000000000000000000000000000000000000" > "$STUB/rev-$new"
 expect 1 "an image built from a commit outside the history" scripts/release.sh "$new" --dry-run
 expect 2 "a pr- tag gets no release" scripts/release.sh "pr-$new" --dry-run

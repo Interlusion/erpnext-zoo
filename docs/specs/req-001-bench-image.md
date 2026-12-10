@@ -268,12 +268,12 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 #### REQ-001-PRS-F012: Releases
 
-**Description**: The pipeline SHALL create a GitHub release for every published main tag, named like it, on the commit the image was built from, with notes generated from the inputs: the image reference with digest, the attestation check, the versions changed since the previous release, and the merged pull requests. Every main-line run SHALL create the release of each published main tag that has none. It SHALL create none for a `pr-` tag, leave an existing release unchanged, and mark only the release of the main line's current inputs as the latest.
+**Description**: The pipeline SHALL create a GitHub release for every published main tag, named like it, on the commit the image was built from, with notes generated from the inputs: the image reference with digest, the attestation check, the versions changed since the previous release, and the merged pull requests. Every main-line run SHALL create the release of the tag of its current inputs if that tag has none, also when the run built nothing. It SHALL create none for a `pr-` tag, leave an existing release unchanged, and mark only the release of the main line's current inputs as the latest.
 
 **Related URS**: REQ-001-URS-F009
 
 **Definition of Done**:
-- A main run that publishes a tag creates its release; a later main run creates the release of every published main tag that has none, also of an older one, without marking it latest, and changes nothing otherwise; a pull request creates none.
+- A main run that publishes a tag creates its release; a later main run with the same inputs creates it if it is missing and changes nothing otherwise; a pull request creates none.
 - The notes list exactly the pins that differ between the two releases' commits.
 - Verification: test (`tests/scripts.sh`: `scripts/release.sh --dry-run` with a stubbed registry) and inspection of one release.
 - Evidence: `tests/scripts.sh` output; the Releases page.
