@@ -51,7 +51,7 @@ flowchart LR
   maint --> repo
 ```
 
-- **Inputs** are pinned in the repository: the apps in `apps.json` (release tags or SHAs), Frappe and the base images in `build.env` (tag and digest), frappe_docker's recipe in the `Containerfile` header and `resources/`. Only Debian's updates are resolved at build time ([ADR-003](adr/ADR-003-scanned-attested-rebuilt-on-demand.md)).
+- **Inputs** are pinned in the repository: the apps in `apps.json` (release tags or SHAs), Frappe and the base images in `build.env` (tag and digest), frappe_docker's recipe in the `Containerfile` header and `resources/`. Debian's updates, the apps' Python and Node dependencies and Ghostscript are resolved at build time ([ADR-003](adr/ADR-003-scanned-attested-rebuilt-on-demand.md)).
 - **Lookups without a token stay off `api.github.com`**: tags come from `git ls-remote`, digests from Docker Hub and ghcr.io anonymously; only the workflows' own token calls it (issue, pull request, release, packages) ([AGENTS.md](../../AGENTS.md#conventions), `scripts/check-updates.sh`).
 - **Outputs**: the image and its attestations on ghcr.io, a release per main tag, the update issue and bump pull request, scan results in code scanning.
 - **Consumer**: Interlusion's own image, built elsewhere, pins a tag by digest ([Building on the image](../guides/building-on-the-image.md)).
@@ -163,7 +163,7 @@ The policy (what is due) is in `scripts/check-updates.sh` and [Maintaining the i
 | An app's release tag is moved upstream | A rebuild of the same pins (`BENCH_BUILD`) would take other code under a new tag; published tags are not affected | Pinning to full SHAs is allowed (`scripts/check-pins.sh`); the image's label `io.github.interlusion.erpnext-zoo.apps` names the apps' tags, not their commits |
 | frappe_docker stops publishing `frappe/base` and `frappe/build` per Frappe release | No base image for a new Frappe | An assumption of [REQ-001](../specs/req-001-bench-image.md#assumptions); the update check reports a lookup failure |
 | GitHub's free services for public repositories change (code scanning, attestations, runner minutes) | CI loses scanning or attestation | An assumption of [REQ-001](../specs/req-001-bench-image.md#assumptions) |
-| Debian's updates are resolved at build time | Two builds of the same inputs can differ; the tag doesn't name them | Accepted in [ADR-003](adr/ADR-003-scanned-attested-rebuilt-on-demand.md); a tag is built once; the SBOM lists what is in it |
+| Debian's updates, the apps' Python and Node dependencies and Ghostscript are resolved at build time | Two builds of the same inputs can differ; the tag doesn't name them | Accepted in [ADR-003](adr/ADR-003-scanned-attested-rebuilt-on-demand.md); a tag is built once; the SBOM lists what is in it |
 | The organisation doesn't let Actions open pull requests | The weekly bump has to be opened by hand | The issue links it (`updates.yml`) |
 | The workflow's token can't create a git tag on an older commit whose workflows differ from main's | A release created late fails (HTTP 403) | Create that release with a maintainer's login (`scripts/release.sh <tag>`) |
 | The frontends' `node_modules` are removed | An app with web assets can't be added in an image built on this one; Frappe Studio can't publish an app's bundle | The `Containerfile` header says how to keep Studio's packages; such an app goes into `apps.json` ([Building on the image](../guides/building-on-the-image.md#3-add-your-apps)) |
