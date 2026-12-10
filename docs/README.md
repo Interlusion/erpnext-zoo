@@ -12,6 +12,7 @@ Docs for the erpnext-zoo bench image: how to build on it, what it must do and wh
 | Know what CI checks and what fails a run | [Maintaining the image, "CI"](guides/maintaining.md#1-ci) |
 | Report a bug in the image | [The bug-report form](https://github.com/Interlusion/erpnext-zoo/issues/new?template=bug.yml) |
 | Know what the image must do | [REQ-001](specs/req-001-bench-image.md) |
+| See how the pieces fit together | [Architecture overview](arc42/architecture.md) |
 | Know why it is built this way | [ADRs](arc42/adr/README.md) |
 | See what is planned | [Backlog](backlog/backlog.md) |
 
@@ -29,6 +30,7 @@ One home per fact; elsewhere name it and link.
 | What each workflow does | Its header in `.github/workflows/`; the overview in [Maintaining the image](guides/maintaining.md#1-ci) |
 | Requirements | [specs/](specs/README.md) |
 | Decisions | [arc42/adr/](arc42/adr/README.md) |
+| Context, building blocks, runtime, risks | [arc42/architecture.md](arc42/architecture.md); the other arc42 sections name their homes there |
 | Open work | [backlog/](backlog/backlog.md) |
 
 ## Document status
@@ -36,6 +38,7 @@ One home per fact; elsewhere name it and link.
 | Document | Status |
 |:--|:--|
 | Guides | Active: updated with every change they describe |
+| Architecture overview | Draft until the maintainer accepts it; updated with the change that makes it wrong |
 | ADRs | Proposed until the maintainer accepts them and they are in effect, then Accepted; superseded by new ADRs rather than rewritten |
 | Specs | Draft until the maintainer accepts them |
 | Backlog | One line per open item; a larger item gets its own file, done or rejected items move to `backlog/archive/` |
