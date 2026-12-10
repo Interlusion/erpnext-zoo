@@ -14,7 +14,7 @@ What CI checks, how the pins are updated and how to rebuild. Users of the image 
 | Build (`build.yml`), job check | Pull requests, pushes to main, by hand | Pins, vendored files, linters, the script tests, the tag lookup | |
 | Build, job build | When the tag isn't published yet | Build, smoke test (and that it fails a broken image), site test fresh and from the previous main tag; nothing is pushed then | Vulnerability scan (code scanning, the run's log) |
 | Build, job attest | After a push | Provenance and SBOM attestation and their check; the tag is published without a release then: "Re-run failed jobs" | |
-| Build, job release | Main, after the check passed | Creating the release ([ADR-005](../arc42/adr/ADR-005-releases-generated-from-the-inputs.md)) | |
+| Build, job release | Main, after the check passed | Creating the release of main's tag ([ADR-005](../arc42/adr/ADR-005-releases-generated-from-the-inputs.md)); "Re-run failed jobs" repeats it. One still missing after main's inputs changed: `scripts/release.sh <tag>` with a maintainer's login | |
 | Upstream updates (`updates.yml`) | Mondays 05:00 UTC, by hand | An update is due or a lookup failed (section 2) | The issue "Upstream updates available" |
 | Scan (`scan.yml`) | Mondays 06:00 UTC, by hand | | Vulnerabilities of main's image found since its build (code scanning) |
 | Cleanup (`cleanup.yml`) | The 1st of each month, 06:00 UTC; by hand as a dry run | A failed lookup (deletes nothing then) | Deletes `pr-` images older than 30 days |
