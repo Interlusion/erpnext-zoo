@@ -1,0 +1,56 @@
+# A bug in the image, its recipe, the scripts or the docs. The image is built
+# for our own use (ADR-004): reports are read, not committed to. The
+# repository is public: the form asks for nothing about sites or data.
+name: Bug in the image
+description: The image, its recipe, the scripts or the docs behave wrongly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is public. Don't paste passwords, keys, tokens, `site_config.json`, backups, hostnames or business data; check logs before pasting them.
+
+        A bug in Frappe, ERPNext or one of the apps belongs to the app's own repository (the README's table links each one). The image is built for our own use: reports are read, not committed to.
+  - type: input
+    id: image
+    attributes:
+      label: Image
+      description: The full tag or the digest, e.g. 16.63.0-d2f2f87ca8e793ed or sha256:…
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happens
+      description: The behaviour or the error message.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+      description: Ideally with a source (this repository's docs, an app's docs).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Commands, settings or documents that show it.
+  - type: dropdown
+    id: setup
+    attributes:
+      label: How the image runs
+      options:
+        - Directly, with docker compose
+        - Directly, on Kubernetes
+        - As the base of an image of my own
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant output, without secrets.
+      render: shell

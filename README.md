@@ -28,10 +28,10 @@ Besides frappe_docker's layered image, the image has Ghostscript (PDF/A-3 for ZU
 
 ## Tags
 
-- **`<ERPNext version>-<hash>`**, e.g. `16.60.0-7ac90777a2f11f50`: built from main. The hash covers every input ([scripts/bench-hash.sh](scripts/bench-hash.sh)), so the same inputs give the same tag; a tag is built once and never overwritten. `make tag` prints the tag of a checkout.
-- **`pr-<ERPNext version>-<hash>`**: built from a pull request, to test an image built on it before the merge. Not for use: deleted with its attestations 30 days after the push (`cleanup.yml`, monthly).
+- **`<ERPNext version>-<hash>`**, e.g. `16.63.0-d2f2f87ca8e793ed`: built from main. The hash covers every input ([scripts/bench-hash.sh](scripts/bench-hash.sh)), so the same inputs give the same tag; a tag is built once and never overwritten. `make tag` prints the tag of a checkout.
+- **`pr-<ERPNext version>-<hash>`**: built from a pull request, to test an image built on it before the merge. Not for use: deleted with its attestations by the monthly cleanup once it is 30 days old, so 30 to about 60 days after the push (`cleanup.yml`).
 
-There is no `latest`. Refer to a tag by its digest.
+There is no `latest` tag. The newest main tag is the [latest release](https://github.com/Interlusion/erpnext-zoo/releases/latest), whose notes give its digest. Refer to a tag by its digest.
 
 Every main tag has a [release](https://github.com/Interlusion/erpnext-zoo/releases) of the same name: digest, attestation check, the versions changed since the previous release and the merged pull requests, generated from the inputs ([ADR-005](docs/arc42/adr/ADR-005-releases-generated-from-the-inputs.md)). Follow `releases.atom` to hear about new tags.
 
@@ -69,22 +69,11 @@ Known vulnerabilities of the image are in the repository's code scanning, from t
 
 ## Updates
 
-`updates.yml` runs every Monday and keeps one issue, "Upstream updates available", with every newer release within the pinned major versions. An update is due when an app other than ERPNext has a newer release, or when the ERPNext pin is older than 30 days and a newer one exists; the run fails then, and when a lookup failed. Frappe, the base images and frappe_docker follow ERPNext and are only listed; but a base image whose tag frappe_docker re-pushed (a new digest, with Debian or Python fixes, say) is due, and the bump writes the new digests.
-
-When something is due, the same run opens or refreshes one pull request from the branch `update/pins` with the due bumps (`scripts/check-updates.sh --write`, also by hand) and starts Build on it. It never overwrites a commit of yours on that branch. For a `pr-` image, close and reopen the pull request: one opened by the workflow starts no `pull_request` run. Where Actions may not create pull requests (the setting "Allow GitHub Actions to create and approve pull requests", which an organisation can lock), the issue links the branch's pull request instead, to open by hand.
-
-An ERPNext bump takes the Frappe release its official image `frappe/erpnext:<version>` was built with (the build argument `FRAPPE_BRANCH` in that image's provenance), sets `FRAPPE_BRANCH`, `BASE_TAG` and `BUILD_TAG` to it and `BENCH_BUILD` to 1, and writes the base images' digests (`make pin-bases`). Before merging:
-
-1. Check each app's release notes, and that every app has a release that supports the new ERPNext.
-2. If the issue lists a newer frappe_docker, compare its `images/layered/Containerfile` and `resources/core/` with the release named in the `Containerfile` header: take over what changed, re-vendor `resources/`, and name the new release in the header. The bump doesn't do this.
-
-A rebuild for a security fix without a pin change: raise `BENCH_BUILD` by one. The apps' Python and Node dependencies, Debian's updates on top of `frappe/base` and Ghostscript are resolved again.
-
-Commands: `make help`. `make check` runs CI's checks; `make build` needs an amd64 host, CI is the normal path.
+New tags follow upstream: every Monday `updates.yml` proposes the due bumps of ERPNext, the apps and the base images ([when an update is due](docs/guides/maintaining.md#2-updates)). A merged bump publishes a new tag with its release; follow `releases.atom` to hear about it, and move a site to it as [Building on the image, "Move to a new tag"](docs/guides/building-on-the-image.md#6-move-to-a-new-tag) describes.
 
 ## Docs
 
-[docs/](docs/README.md): [building your own image on it](docs/guides/building-on-the-image.md), the requirements ([REQ-001](docs/specs/req-001-bench-image.md)) and the decisions ([ADRs](docs/arc42/adr/README.md)).
+[docs/](docs/README.md): [building your own image on it](docs/guides/building-on-the-image.md), [maintaining it](docs/guides/maintaining.md) (CI, updates), the requirements ([REQ-001](docs/specs/req-001-bench-image.md)) and the decisions ([ADRs](docs/arc42/adr/README.md)).
 
 ## Sources and licences
 

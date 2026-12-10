@@ -4,7 +4,7 @@ How to build your own image on `ghcr.io/interlusion/erpnext-zoo`: pin it, add yo
 
 ## 1. Pin a tag by digest
 
-Take a main tag (`<ERPNext version>-<hash>`, never a `pr-` tag outside a test) and its digest:
+Take a main tag (`<ERPNext version>-<hash>`, never a `pr-` tag outside a test; the newest is the [latest release](https://github.com/Interlusion/erpnext-zoo/releases/latest)) and its digest:
 
 ```bash
 docker buildx imagetools inspect ghcr.io/interlusion/erpnext-zoo:<tag>
@@ -68,7 +68,15 @@ CMD ["start.sh"]
 
 ## 5. Run it
 
-As frappe_docker's images: the same image runs as backend (`start.sh`, gunicorn on port 8000), websocket (`node apps/frappe/socketio.js`), workers (`bench worker --queue …`) and scheduler (`bench schedule`), next to MariaDB, Redis or Valkey and nginx. Creating a site and installing apps on it is your deployment's job: install the apps in the order of `sites/apps.txt`. frappe_docker's docs cover the setup; CI runs such a stack on every image (`scripts/site-test.compose.yaml`).
+As frappe_docker's images: the same image runs as backend (`start.sh`, gunicorn on port 8000), websocket (`node apps/frappe/socketio.js`), workers (`bench worker --queue …`) and scheduler (`bench schedule`), next to MariaDB, Redis or Valkey and nginx. Creating a site and installing apps on it is your deployment's job: install the apps in the order of `sites/apps.txt`. frappe_docker's docs cover the setup.
+
+**A tested example.** CI runs such a stack on every image before it is published, so it is a working starting point:
+
+- [`scripts/site-test.compose.yaml`](../../scripts/site-test.compose.yaml): the services with their commands, frappe_docker's entrypoint for each (the image has none), and nginx's environment.
+- [`scripts/site-test.sh`](../../scripts/site-test.sh): the configuration (`bench set-config -g …`: database, Redis, Socket.IO port, `chromium_path`) and `bench new-site` with the apps of `sites/apps.txt`.
+- `scripts/site-test.sh <image>` runs the whole test on an amd64 host with Docker and removes the stack at the end.
+
+It is a throwaway test stack: no scheduler, no published port, passwords in plain text, one Redis for cache and queue. For a deployment, follow frappe_docker's docs.
 
 **PDFs.** Frappe v16 prints PDFs with Chrome by default (Print Settings, PDF Generator; wkhtmltopdf is deprecated and goes in v17). Point it at the image's Chromium, as frappe_docker's configurator does: `bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell`. Without `chromium_path`, Frappe downloads a Chromium of its own into the bench at the first print, in every container that prints, from the internet; in CI that Chromium did not start, and printing failed.
 
@@ -81,7 +89,7 @@ A new tag can bring database patches, which `bench migrate` applies and can't ta
 1. **Read the releases** between your tag and the new one ([releases](https://github.com/Interlusion/erpnext-zoo/releases): the versions that changed), and the release notes of the apps that changed.
 2. **Build and test your image** on the new tag, on a copy of a site restored from a backup, before production.
 3. **Back up** each site in a backend container, with its files: `bench --site <site> backup --with-files`. Copy the backup out of the `sites` volume (`sites/<site>/private/backups/`), together with `sites/<site>/site_config.json`: its `encryption_key` decrypts the stored passwords, and a restore without it loses them.
-4. **Switch**: `bench --site <site> set-maintenance-mode on`, stop the workers and the scheduler, start every service on the new image, then run `bench --site <site> migrate` once, in one container. An app the new image adds: `bench --site <site> install-app <app>`, in the order of `sites/apps.txt`; an app it drops: `uninstall-app` with the old image, before the switch. Then `set-maintenance-mode off`.
+4. **Switch**: `bench --site <site> set-maintenance-mode on`, stop the workers and the scheduler, start every service on the new image, then run `bench --site <site> migrate` once, in one container. An app the new image adds: `bench --site <site> install-app <app>`, in the order of `sites/apps.txt`; an app it drops: `uninstall-app` with the old image, before the switch. Once every service runs the new image, `bench --site <site> clear-cache`: the Redis cache all services share can still name the old image's asset bundles, and Chromium PDFs then fail with "Attempted Unauthorized File Access" or lack Frappe's print stylesheet. Then `set-maintenance-mode off`.
 5. **Back out** by restoring, not by starting the old image: a migrated database doesn't fit the old code. Start the old image and `bench --site <site> restore <database backup> --with-public-files <…> --with-private-files <…>`.
 
 CI moves a site from the previous main tag to each new image before publishing it ([REQ-001-PRS-F013](../specs/req-001-bench-image.md)), with every app but without your data and apps; step 2 is still yours.
@@ -89,5 +97,6 @@ CI moves a site from the previous main tag to each new image before publishing i
 ## References
 
 - [README](../../README.md): contents, versions, tags, verification
+- [Maintaining the image](maintaining.md): CI, updates
 - [REQ-001](../specs/req-001-bench-image.md)
 - frappe_docker: [asset handling](https://github.com/frappe/frappe_docker/blob/v4.4.0+f16/docs/13-explanation/03-asset-handling.md)

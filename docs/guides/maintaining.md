@@ -1,0 +1,43 @@
+# Maintaining the image
+
+| Meta | Value |
+|:-----|:------|
+| **Author** | loxy (drafted with Claude) |
+| **Audience** | The maintainer of this repository |
+
+What CI checks, how the pins are updated and how to rebuild. Users of the image need the [README](../../README.md) and [Building on the image](building-on-the-image.md).
+
+## 1. CI
+
+| Workflow | When | Fails the run | Only reports |
+|:--|:--|:--|:--|
+| Build (`build.yml`), job check | Pull requests, pushes to main, by hand | Pins, vendored files, linters, the script tests, the tag lookup | |
+| Build, job build | When the tag isn't published yet | Build, smoke test (and that it fails a broken image), site test fresh and from the previous main tag; nothing is pushed then | Vulnerability scan (code scanning, the run's log) |
+| Build, job attest | After a push | Provenance and SBOM attestation and their check; the tag is published without a release then: "Re-run failed jobs" | |
+| Build, job release | Main, after the check passed | Creating the release ([ADR-005](../arc42/adr/ADR-005-releases-generated-from-the-inputs.md)) | |
+| Upstream updates (`updates.yml`) | Mondays 05:00 UTC, by hand | An update is due or a lookup failed (section 2) | The issue "Upstream updates available" |
+| Scan (`scan.yml`) | Mondays 06:00 UTC, by hand | | Vulnerabilities of main's image found since its build (code scanning) |
+| Cleanup (`cleanup.yml`) | The 1st of each month, 06:00 UTC; by hand as a dry run | A failed lookup (deletes nothing then) | Deletes `pr-` images older than 30 days |
+| Dependabot (`.github/dependabot.yml`) | Mondays | | Pull requests for the actions and the tool images |
+
+Each workflow's header says the rest. `make check` runs the check job locally, without the registry lookup.
+
+## 2. Updates
+
+`updates.yml` runs every Monday and keeps one issue, "Upstream updates available", with every newer release within the pinned major versions. An update is due when an app other than ERPNext has a newer release, or when the ERPNext pin is older than 30 days and a newer one exists; the run fails then, and when a lookup failed. Frappe, the base images and frappe_docker follow ERPNext and are only listed; but a base image whose tag frappe_docker re-pushed (a new digest, with Debian or Python fixes, say) is due, and the bump writes the new digests. The policy's code: `scripts/check-updates.sh`.
+
+When something is due, the same run opens or refreshes one pull request from the branch `update/pins` with the due bumps (`scripts/check-updates.sh --write`, also by hand) and starts Build on it. It never overwrites a commit of yours on that branch. For a `pr-` image, close and reopen the pull request: one opened by the workflow starts no `pull_request` run. Where Actions may not create pull requests (the setting "Allow GitHub Actions to create and approve pull requests", which an organisation can lock), the issue links the branch's pull request instead, to open by hand.
+
+An ERPNext bump takes the Frappe release its official image `frappe/erpnext:<version>` was built with (the build argument `FRAPPE_BRANCH` in that image's provenance), sets `FRAPPE_BRANCH`, `BASE_TAG` and `BUILD_TAG` to it and `BENCH_BUILD` to 1, and writes the base images' digests (`make pin-bases`). Before merging:
+
+1. Check each app's release notes, and that every app has a release that supports the new ERPNext.
+2. If the issue lists a newer frappe_docker, compare its `images/layered/Containerfile` and `resources/core/` with the release named in the `Containerfile` header: take over what changed, re-vendor `resources/`, and name the new release in the header. The bump doesn't do this.
+
+## 3. Rebuild without a pin change
+
+For a security fix: raise `BENCH_BUILD` in `build.env` by one. The apps' Python and Node dependencies, Debian's updates on top of `frappe/base` and Ghostscript are resolved again, under a new tag.
+
+## References
+
+- [AGENTS.md](../../AGENTS.md): the repository's rules and commands (`make help`)
+- [REQ-001](../specs/req-001-bench-image.md): what each check verifies

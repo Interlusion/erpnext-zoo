@@ -3,7 +3,7 @@
 # (a major upgrade is planned, not picked up). No GitHub API: tags come from
 # `git ls-remote`, image tags and dates from Docker Hub.
 #
-# Policy (README, "Updates"):
+# Policy (docs/guides/maintaining.md, "Updates"):
 #   - an ALYF app with a newer release is due: they release rarely;
 #   - ERPNext releases almost weekly; it is due only when the pinned release is
 #     older than MAX_ERPNEXT_AGE_DAYS (default 30) and a newer one exists;
@@ -21,7 +21,7 @@
 # (scripts/pin-bases.sh) and BENCH_BUILD back to 1; a re-pushed base image
 # with its new digest (scripts/pin-bases.sh). Prints what it changed
 # after the table. frappe_docker is never bumped: its Containerfile and
-# resources/ are compared by hand (README, "Updates").
+# resources/ are compared by hand (docs/guides/maintaining.md, "Updates").
 # The table goes to stdout and, in CI, to the job summary.
 # Usage: scripts/check-updates.sh [--fail] [--write]
 set -euo pipefail
@@ -144,7 +144,7 @@ row frappe_docker "${docker_pin:-unknown}" "$([[ -n "$docker_pin" ]] && latest_f
   printf '%s\n' "${out[@]}"
   echo
   echo "$updates update(s), $due due, $failed lookup failure(s). ERPNext is due when its pin is older than $max_age days."
-  echo "Frappe, the base images and frappe_docker follow ERPNext: see README, \"Updates\"."
+  echo "Frappe, the base images and frappe_docker follow ERPNext: see docs/guides/maintaining.md, \"Updates\"."
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 # The Frappe release frappe/erpnext:<tag> was built with: build-arg
