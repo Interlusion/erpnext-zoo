@@ -11,7 +11,7 @@ check: lint
 	scripts/check-vendored.sh
 	tests/scripts.sh
 
-## lint: actionlint, zizmor, shellcheck, hadolint, a Python 3.14 syntax check, the Markdown links and gitleaks (in pinned containers, tools/Dockerfile)
+## lint: actionlint, zizmor, shellcheck, hadolint, ruff, a Python 3.14 syntax check, the Markdown links and gitleaks (in pinned containers, tools/Dockerfile)
 lint:
 	scripts/lint.sh
 

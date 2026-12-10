@@ -16,11 +16,11 @@ What CI checks, how the pins are updated and how to rebuild. Users of the image 
 | Build, job attest | After a push | Provenance and SBOM attestation and their check; the tag is published without a release then: "Re-run failed jobs" of that run. Once that is no longer possible, raise `BENCH_BUILD`: a full re-run or a later run finds the tag published and attests nothing | |
 | Build, job release | Main, after the check passed | An image without verifiable attestations (see job attest); creating the release of main's tag ([ADR-005](../arc42/adr/ADR-005-releases-generated-from-the-inputs.md)); "Re-run failed jobs" repeats it. One still missing after main's inputs changed: `scripts/release.sh <tag>` with a maintainer's login | |
 | Upstream updates (`updates.yml`) | Mondays 05:00 UTC, by hand | An update is due or a lookup failed (section 2) | The issue "Upstream updates available" |
-| Scan (`scan.yml`) | Mondays 06:00 UTC, by hand | | Vulnerabilities of main's image found since its build (code scanning) |
+| Scan (`scan.yml`) | Mondays 06:00 UTC, by hand | | Vulnerabilities of main's image found since its build (code scanning); the run's summary lists the high and critical ones with a fix (section 3) |
 | Cleanup (`cleanup.yml`) | The 1st of each month, 06:00 UTC; by hand as a dry run | A failed lookup (deletes nothing then) | Deletes `pr-` images older than 30 days |
 | Dependabot (`.github/dependabot.yml`) | Mondays | | Pull requests for the actions and the tool images |
 
-Each workflow's header says the rest. `make check` runs the check job locally, without the registry lookup.
+Each workflow's header says the rest. `make check` runs the check job locally, without the registry lookup and without zizmor's check of the pinned actions on GitHub. That check can fail a pull request that changes nothing about the actions, when one of them gets a new advisory.
 
 ## 2. Updates
 
@@ -35,7 +35,14 @@ An ERPNext bump takes the Frappe release its official image `frappe/erpnext:<ver
 
 ## 3. Rebuild without a pin change
 
-For a security fix: raise `BENCH_BUILD` in `build.env` by one. The apps' Python and Node dependencies, Debian's updates on top of `frappe/base` and Ghostscript are resolved again, under a new tag.
+For a security fix: raise `BENCH_BUILD` in `build.env` by one. The apps' Python dependencies, Debian's updates on top of `frappe/base` and Ghostscript are resolved again, under a new tag.
+
+The summary of the weekly scan (`scan.yml`) says whether that helps. What brings a fix depends on where the package sits:
+
+- **Debian**: a rebuild.
+- **Python**: a rebuild, where the version ranges of Frappe and the apps allow the fixed version.
+- **An app's `node_modules`**: a release of that app, as its `yarn.lock` names the versions; a rebuild installs the same ones.
+- **`frappe/base`** (Node.js with npm): a new digest or tag of the base image.
 
 ## References
 

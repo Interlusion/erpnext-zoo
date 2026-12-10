@@ -110,7 +110,7 @@ check(bool(dirs) and not gone, f"{len(dirs)} node_modules directories the bundle
 # Socket.IO loads each app's realtime/handlers.js only for a signed-in
 # connection, and merely warns when one fails: load each directly.
 for handlers in sorted((BENCH / "apps").glob("*/realtime/handlers.js")):
-	r = subprocess.run(["node", "-e", "require(process.argv[1])", str(handlers)], capture_output=True, text=True)
+	r = subprocess.run(["node", "-e", "require(process.argv[1])", str(handlers)], check=False, capture_output=True, text=True)
 	check(r.returncode == 0, f"{handlers.relative_to(BENCH)} loads" + (f": {r.stderr.strip()[-300:]}" if r.returncode else ""))
 
 sio = wait_for("socket.io", lambda: get("/socket.io/?EIO=4&transport=polling")[1], 60)
@@ -160,8 +160,11 @@ check(not (BENCH / "chromium").exists(), "no Chromium downloaded into the bench"
 # Bootstrap from frappe's node_modules works.
 try:
 	theme = frappe.get_doc(
-		{"doctype": "Website Theme", "theme": "Site Test",
-		 "custom_scss": ".site-test { color: $primary; } .site-test-own { color: #123457; }"}
+		{
+			"doctype": "Website Theme",
+			"theme": "Site Test",
+			"custom_scss": ".site-test { color: $primary; } .site-test-own { color: #123457; }",
+		}
 	).insert()
 	frappe.db.commit()
 	status, css = get(theme.theme_url)

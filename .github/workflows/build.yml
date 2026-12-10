@@ -61,7 +61,10 @@ jobs:
       - name: Check the vendored files
         run: scripts/check-vendored.sh
 
+      # With the token zizmor also checks the pinned actions on GitHub.
       - name: Lint
+        env:
+          ZIZMOR_GITHUB_TOKEN: ${{ github.token }}
         run: scripts/lint.sh
 
       - name: Test the scripts

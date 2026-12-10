@@ -64,9 +64,11 @@ mkdir -p "$STUB"
 cat > "$work/bin/sleep" <<'EOF'
 #!/bin/sh
 EOF
-# docker manifest inspect: $STUB/docker holds "exists", "missing" or an error.
+# docker: $STUB/docker holds "exists", "missing" (docker manifest inspect) or
+# an error; every call is logged to $STUB/docker-calls.
 cat > "$work/bin/docker" <<'EOF'
 #!/bin/bash
+echo "$*" >> "$STUB/docker-calls"
 case "$(cat "$STUB/docker" 2>/dev/null)" in
   exists) exit 0 ;;
   missing) echo "manifest unknown" >&2; exit 1 ;;
@@ -229,6 +231,54 @@ changed 0 "the site test's stack" scripts/site-test.compose.yaml '1s/$/ x/'
 changed 0 "the site test's MariaDB" tools/Dockerfile 's/^FROM mariadb:11\.8@sha256:[0-9a-f]*/FROM mariadb:11.8@sha256:0000000000000000000000000000000000000000000000000000000000000000/'
 changed 1 "a lint tool isn't" tools/Dockerfile 's/^FROM \(.*\)@sha256:[0-9a-f]* AS trivy/FROM \1@sha256:0000000000000000000000000000000000000000000000000000000000000000 AS trivy/'
 expect 2 "an unknown base fails" scripts/tests-changed.sh no-such-ref
+
+# --- lint.sh ------------------------------------------------------------
+echo "== lint.sh"
+fresh
+echo exists > "$STUB/docker"
+rm -f "$STUB/docker-calls"
+expect 0 "every linter passes, without a token" env -u ZIZMOR_GITHUB_TOKEN scripts/lint.sh
+out=$(grep zizmor "$STUB/docker-calls")
+has "  zizmor offline" " --offline "
+rm -f "$STUB/docker-calls"
+expect 0 "with a token" env ZIZMOR_GITHUB_TOKEN=a-secret scripts/lint.sh
+out=$(cat "$STUB/docker-calls")
+lacks "  zizmor online" "--offline"
+lacks "  the token isn't on the command line" "a-secret"
+[[ $(grep -c -- '-e ZIZMOR_GITHUB_TOKEN' <<<"$out") == 1 ]] && ok "  only zizmor gets it" || bad "  -e ZIZMOR_GITHUB_TOKEN: $out"
+echo error > "$STUB/docker"
+expect 1 "a failing linter fails the run" scripts/lint.sh
+
+# --- fixable.sh ---------------------------------------------------------
+echo "== fixable.sh"
+# finding <severity> <package> <installed> <fixed> <id> [path]
+finding() { jq -nc '$ARGS.positional as $a | {Severity: $a[0], PkgName: $a[1], InstalledVersion: $a[2], FixedVersion: $a[3], VulnerabilityID: $a[4], PkgPath: ($a[5] // null)}' --args "$@"; }
+bench=home/frappe/frappe-bench/apps
+jq -n --argjson os "[$(finding HIGH openssl 3.0 3.1 CVE-1),$(finding CRITICAL zlib 1.0 "" CVE-2),$(finding MEDIUM bash 5.0 5.1 CVE-3)]" \
+  --argjson py "[$(finding HIGH setuptools 70.3.0 78.1.1 CVE-4)]" \
+  --argjson node "[$(finding HIGH ws 8.11.0 8.17.1 CVE-5 $bench/frappe/node_modules/ws/package.json),$(finding HIGH ws 8.11.0 8.21.0 CVE-6 $bench/frappe/node_modules/a/node_modules/ws/package.json),$(finding HIGH tar 7.5.22 7.5.24 CVE-7 home/frappe/.nvm/versions/node/v24/lib/node_modules/npm/node_modules/tar/package.json)]" \
+  --argjson go "[$(finding CRITICAL stdlib v1.19 1.19.1 CVE-8)]" '{Results: [
+    {Class: "os-pkgs", Type: "debian", Target: "x (debian 12)", Vulnerabilities: $os},
+    {Class: "lang-pkgs", Type: "python-pkg", Target: "Python", Vulnerabilities: $py},
+    {Class: "lang-pkgs", Type: "node-pkg", Target: "Node.js", Vulnerabilities: $node},
+    {Class: "lang-pkgs", Type: "gobinary", Target: "'$bench'/frappe/node_modules/esbuild/bin/esbuild", Vulnerabilities: $go}]}' > "$work/trivy.json"
+expect 0 "a report with findings" "$root/scripts/fixable.sh" "$work/trivy.json"
+has "  counts the packages, and those a rebuild can update" "Packages: 5. A rebuild can update 2 of them"
+has "  a Debian package" "| openssl | 3.0 | Debian | 0 | 1 |"
+has "  a Python package" "| setuptools | 70.3.0 | Python | 0 | 1 |"
+has "  an app's Node package, its copies in one row" "| ws | 8.11.0 | app frappe | 0 | 2 |"
+has "  npm's own" "| tar | 7.5.22 | frappe/base (Node.js) | 0 | 1 |"
+has "  a Go binary by its file" "| esbuild (stdlib) | v1.19 | app frappe | 1 | 0 |"
+lacks "  nothing without a fix" zlib
+lacks "  nothing below high" bash
+[[ $(grep -m1 -A1 '^|:--' <<<"$out" | tail -1) == "| esbuild"* ]] && ok "  the critical one first" || bad "  order: $out"
+echo '{"Results": [{"Class": "os-pkgs", "Type": "debian", "Target": "x"}]}' > "$work/trivy.json"
+expect 0 "a report without findings" "$root/scripts/fixable.sh" "$work/trivy.json"
+has "  says none" "None."
+for broken in '{"Results": []}' '{}' ''; do
+  echo "$broken" > "$work/trivy.json"
+  expect fail "no results in the report (${broken:-empty}) fails" "$root/scripts/fixable.sh" "$work/trivy.json"
+done
 
 # --- release.sh --dry-run: REQ-001-PRS-F012 -----------------------------
 echo "== release.sh (REQ-001-PRS-F012)"

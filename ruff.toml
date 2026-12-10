@@ -1,0 +1,11 @@
+# ruff (scripts/lint.sh) on the test scripts that run in the image's Python.
+# Only `ruff check`; the formatting is not enforced.
+target-version = "py314"
+
+[lint]
+# pycodestyle, pyflakes, isort, bugbear, pyupgrade, simplify, pylint's errors
+# and warnings, ruff's own. Not BLE: the tests catch any exception on purpose,
+# to report it as a failed check and run the next.
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "PLE", "PLW", "RUF"]
+# Long lines; tabs, as in Frappe's code.
+ignore = ["E501", "W191"]

@@ -1,8 +1,9 @@
 name: Scan
 
 # Weekly: scans the image of main's current inputs again, so vulnerabilities
-# found after its build show up in code scanning. Nothing to scan while main's
-# tag isn't published yet (Build is still running or failed).
+# found after its build show up in code scanning; the run's summary lists the
+# high and critical ones with a fix (scripts/fixable.sh). Nothing to scan while
+# main's tag isn't published yet (Build is still running or failed).
 
 on:
   schedule:
@@ -14,6 +15,10 @@ permissions:
 
 env:
   IMAGE: ghcr.io/interlusion/erpnext-zoo
+
+defaults:
+  run:
+    shell: bash # -eo pipefail
 
 jobs:
   scan:
@@ -37,8 +42,10 @@ jobs:
             echo "scanned=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          docker run --rm -v "$PWD":/out "$(scripts/tool.sh trivy)" image --image-src remote \
-            --scanners vuln --format sarif --output /out/trivy.sarif "$ref"
+          image=$(scripts/tool.sh trivy)
+          trivy() { docker run --rm -v "$PWD":/out "$image" "$@"; }
+          trivy image --image-src remote --scanners vuln --format json --output /out/trivy.json "$ref"
+          trivy convert --format sarif --output /out/trivy.sarif /out/trivy.json
           echo "scanned=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload scan results
@@ -47,3 +54,7 @@ jobs:
         with:
           sarif_file: trivy.sarif
           category: image
+
+      - name: List what has a fix
+        if: steps.scan.outputs.scanned == 'true'
+        run: scripts/fixable.sh trivy.json | tee -a "$GITHUB_STEP_SUMMARY"
