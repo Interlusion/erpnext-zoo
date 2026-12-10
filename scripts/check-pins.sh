@@ -46,10 +46,10 @@ done
 [[ "${FRAPPE_BRANCH%%.*}" == "${erpnext%%.*}" ]] ||
   err "Frappe $FRAPPE_BRANCH and ERPNext $erpnext are different major versions"
 # The apps release one line per Frappe major (v16.x for Frappe 16). An app with
-# a version line of its own goes into own_versions (none so far), by its name.
-own_versions=()
+# a version line of its own goes into own_versions, by its name.
+own_versions=(haflinger_saddle)
 while IFS=$'\t' read -r url branch; do
-  name=${url%/}; name=${name%.git}; name=${name##*/}
+  name=${url%/}; name=${name%.git}; name=${name##*/}; name=${name//-/_} # the app's name, as bench names it
   [[ "$branch" =~ $semver && " ${own_versions[*]} " != *" $name "* ]] || continue
   [[ "${branch%%.*}" == "${FRAPPE_BRANCH%%.*}" ]] ||
     err "$name $branch is not of Frappe's major version (${FRAPPE_BRANCH%%.*}); if it has a version line of its own, add it to own_versions"
@@ -63,7 +63,7 @@ readme_row() { # name version: a row "| [name](url) | `version` |", compared as 
 }
 readme_row frappe "$FRAPPE_BRANCH"
 while IFS=$'\t' read -r url branch; do
-  name=${url%/}; name=${name%.git}; readme_row "${name##*/}" "$branch"
+  name=${url%/}; name=${name%.git}; name=${name##*/}; readme_row "${name//-/_}" "$branch"
 done < <(jq -r '.[] | [.url, .branch] | @tsv' apps.json)
 rows=$(grep -cE '^\| \[[^]]+\]\([^)]*\) \| `' README.md || true)
 (( rows == ${#urls[@]} + 1 )) || err "README.md's table has $rows apps, apps.json and Frappe make $(( ${#urls[@]} + 1 ))"

@@ -103,7 +103,7 @@ row() { # name pinned latest kind(app|erpnext|info) [age-days] [url]
 
 row frappe "$FRAPPE_BRANCH" "$(latest_git https://github.com/frappe/frappe "$(major "$FRAPPE_BRANCH")" || true)" info
 while IFS=$'\t' read -r url branch; do
-  name=${url%/}; name=${name%.git}; name=${name##*/}
+  name=${url%/}; name=${name%.git}; name=${name##*/}; name=${name//-/_}
   if [[ "$branch" =~ ^[0-9a-f]{40}$ ]]; then
     out+=("| $name | ${branch:0:12} (commit) | - | check by hand |")
     continue
@@ -175,7 +175,7 @@ if [[ $write_mode -eq 1 && (${#bumps[@]} -gt 0 || $repin -eq 1) ]]; then
   echo "Bumped:"
   for bump in "${bumps[@]}"; do
     IFS=$'\t' read -r url latest <<<"$bump"
-    name=${url%/}; name=${name%.git}; name=${name##*/}
+    name=${url%/}; name=${name%.git}; name=${name##*/}; name=${name//-/_}
     old=$(jq -r --arg u "$url" '.[] | select(.url == $u) | .branch' apps.json)
     if [[ "$name" == erpnext ]]; then
       if ! frappe=$(frappe_of_erpnext "$latest"); then

@@ -16,7 +16,7 @@ The apps of [apps.json](apps.json), installed in this order after Frappe, at the
 | [erpnext](https://github.com/frappe/erpnext) | `v16.63.0` | GPL-3.0 | ERP |
 | [erpnext_germany](https://github.com/alyf-de/erpnext_germany) | `v16.3.0` | GPL-3.0 | Summen- und Saldenliste, Zusammenfassende Meldung, EU VAT-ID check, GDPdU export |
 | [erpnext_datev](https://github.com/alyf-de/erpnext_datev) | `v16.1.0` | GPL-3.0 | DATEV CSV export |
-| [eu_einvoice](https://github.com/alyf-de/eu_einvoice) | `v16.4.0` | GPL-3.0 | XRechnung / ZUGFeRD |
+| [haflinger_saddle](https://github.com/Interlusion/haflinger-saddle) | `v0.3.0` | GPL-3.0 | XRechnung / ZUGFeRD, outgoing and incoming, on [Haflinger](https://pypi.org/project/haflinger/) |
 | [banking](https://github.com/alyf-de/banking) | `v16.8.0` | GPL-3.0 | EBICS bank connection (paid subscription), bank reconciliation |
 | [simple_subscription](https://github.com/alyf-de/simple_subscription) | `v16.1.0` | MIT | Recurring invoices |
 
@@ -24,7 +24,9 @@ Built on `frappe/base:v16.65.0` and `frappe/build:v16.65.0` (by digest, [build.e
 
 banking depends on [fintech](https://www.joonis.de/fintech/) by joonis, under its own licence ("Free To Use But Restricted"); its licence text is in the image with the package (`fintech-*.dist-info/licenses/LICENSE.txt`). Its EBICS module is limited without a paid licence key.
 
-Besides frappe_docker's layered image, the image has Ghostscript (PDF/A-3 for ZUGFeRD); where an app's range would move one of Frappe's requirements, the build caps it (none at the moment, [ADR-002](docs/arc42/adr/ADR-002-frappe-requirements-win.md)). The [Containerfile](Containerfile) header lists every deviation from frappe_docker.
+haflinger_saddle depends on [Haflinger](https://pypi.org/project/haflinger/) (Apache-2.0 with data under other licences, listed in its package metadata), which validates incoming e-invoices with [saxonche](https://pypi.org/project/saxonche/), The Saxon XSLT and XQuery Processor from Saxonica Limited (<https://www.saxonica.com/>), open source under the Mozilla Public License 2.0; its wheel carries no licence file or notices.
+
+Besides frappe_docker's layered image, the image has Ghostscript (PDF/A-3 for haflinger_saddle's ZUGFeRD PDFs); where an app's range would move one of Frappe's requirements, the build caps it (none at the moment, [ADR-002](docs/arc42/adr/ADR-002-frappe-requirements-win.md)). The [Containerfile](Containerfile) header lists every deviation from frappe_docker.
 
 ## Tags
 

@@ -213,12 +213,12 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 #### REQ-001-PRS-F007: PDF/A conversion available
 
-**Description**: The image SHALL include Ghostscript with its sRGB profile in Ghostscript's `iccprofiles` directory, so a PDF converts to PDF/A-3 the way eu_einvoice converts it.
+**Description**: The image SHALL include Ghostscript on the `PATH`, so a PDF converts to PDF/A-3 the way haflinger_saddle converts it: SAFER, in a folder with the print and the app's own `pdfa/pdfa.ps` and `pdfa/sRGB2014.icc`.
 
 **Related URS**: REQ-001-URS-F006
 
 **Definition of Done**:
-- The smoke test converts a PDF that way and finds the PDF/A identification.
+- The smoke test finds the app's two files, converts a PDF that way and finds the PDF/A-3 identification and the output intent.
 - Verification: test.
 - Evidence: smoke-test output.
 
@@ -280,7 +280,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 #### REQ-001-PRS-F013: Pre-publication site test
 
-**Description**: Before publishing, the pipeline SHALL run the built image as frappe_docker's deployment does (MariaDB, Redis, backend, websocket, worker, nginx) and SHALL: create a site with the apps of `sites/apps.txt` in their order; create a site with the main tag of the inputs before the change (if published, else the newest other main tag) and move it to the built image (its `sites/apps.txt`, `bench migrate`, the apps it adds installed); migrate the site; back it up with its files and restore it; and check on it that the installed apps are those of `sites/apps.txt` in their order, a document prints as PDF with the site's default generator and the image's Chromium (`chromium_path`, as frappe_docker's configurator sets it) without Frappe downloading one, a Website Theme compiles against Bootstrap, a background job runs, every app's realtime handlers load, and nginx serves a page, the API, a bundle of each app with assets, every library under `node_modules` the bundles name (and the directories they name exist), the icons and logos the apps' hooks name, and the Socket.IO handshake. A failed step SHALL stop the run before the push.
+**Description**: Before publishing, the pipeline SHALL run the built image as frappe_docker's deployment does (MariaDB, Redis, backend, websocket, worker, nginx) and SHALL: create a site with the apps of `sites/apps.txt` in their order; create a site with the main tag of the inputs before the change (if published, else the newest other main tag) and move it to the built image (the apps the built image drops uninstalled with the previous image first, then its `sites/apps.txt`, `bench migrate`, the apps it adds installed); migrate the site; back it up with its files and restore it; and check on it that the installed apps are those of `sites/apps.txt` in their order, a document prints as PDF with the site's default generator and the image's Chromium (`chromium_path`, as frappe_docker's configurator sets it) without Frappe downloading one, a Website Theme compiles against Bootstrap, a background job runs, every app's realtime handlers load, and nginx serves a page, the API, a bundle of each app with assets, every library under `node_modules` the bundles name (and the directories they name exist), the icons and logos the apps' hooks name, and the Socket.IO handshake. A failed step SHALL stop the run before the push.
 
 **Related URS**: REQ-001-URS-F003
 

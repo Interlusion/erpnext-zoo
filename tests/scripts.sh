@@ -48,7 +48,7 @@ edit() { # <file> <sed expression>
 # The cases edit an app's pin; they take one from apps.json, so a bump of the
 # pins never breaks them: the first app after ERPNext on a vX.Y.Z tag.
 read -r app app_url pin < <(jq -r '[.[1:][] | select(.branch | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))][0]
-  | [(.url | sub("/+$"; "") | sub("\\.git$"; "") | split("/") | last), .url, .branch] | @tsv' "$root/apps.json")
+  | [(.url | sub("/+$"; "") | sub("\\.git$"; "") | split("/") | last | gsub("-"; "_")), .url, .branch] | @tsv' "$root/apps.json")
 [[ -n "$pin" ]] || { echo "FAIL  apps.json has no app after ERPNext on a vX.Y.Z tag"; exit 1; }
 pin_re=${pin//./\\.}                                     # for sed
 pin_next=$(awk -F. -v OFS=. '{ $3 = $3 + 1; print }' <<<"$pin") # v16.3.0 -> v16.3.1
@@ -182,8 +182,9 @@ pins 1 "an app of another major than Frappe" apps.json "s/\"$pin_re\"/\"v1.0.0\"
 pins 1 "a README version that differs" README.md "/\\[$app\\]/s/| \`$pin_re\` |/| \`${pin}x\` |/" "lacks $app"
 pins 1 "an app missing from the README" README.md '/\[simple_subscription\]/d' "simple_subscription"
 jq '. + [{"url": "https://github.com/alyf-de/erpnext_pdf-on-submit", "branch": "0123456789abcdef0123456789abcdef01234567"}]' apps.json > "$work/a" && cp "$work/a" apps.json
-edit README.md '/\[simple_subscription\]/a | [erpnext_pdf-on-submit](https://github.com/alyf-de/erpnext_pdf-on-submit) | `0123456789abcdef0123456789abcdef01234567` | GPL-3.0 | PDF |'
+edit README.md '/\[simple_subscription\]/a | [erpnext_pdf_on_submit](https://github.com/alyf-de/erpnext_pdf-on-submit) | `0123456789abcdef0123456789abcdef01234567` | GPL-3.0 | PDF |'
 expect 0 "an app on a full commit SHA, its name with a hyphen" scripts/check-pins.sh
+pins 1 "the README names it by its repository" README.md 's/| \[erpnext_pdf_on_submit\]/| [erpnext_pdf-on-submit]/' "lacks erpnext_pdf_on_submit"
 
 # --- tag-status.sh: REQ-001-PRS-F003 ------------------------------------
 echo "== tag-status.sh (REQ-001-PRS-F003)"
@@ -343,6 +344,20 @@ grep -qx "BASE_DIGEST=sha256:$(printf %064d 1)" build.env && grep -qx "BASE_TAG=
   ok "  build.env: the new digest, the same tag" || bad "  build.env: $(grep -E '^BASE_' build.env | tr '\n' ' ')"
 has "  says what it bumped" "new digests (re-pushed)"
 expect 0 "  the result passes check-pins" scripts/check-pins.sh
+# An app whose repository's name has a hyphen: bench names it with "_", and
+# the report, the bump and the README row use that name.
+read -r hy_repo hy_pin < <(jq -r '[.[1:][] | select((.url | split("/") | last | test("-")) and (.branch | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))][0]
+  | [(.url | split("/") | last), .branch] | @tsv' apps.json)
+if [[ -n "${hy_repo:-}" ]]; then
+  hy_app=${hy_repo//-/_}
+  hy_next=$(awk -F. -v OFS=. '{ $3 = $3 + 1; print }' <<<"$hy_pin")
+  git reset -q --hard; current; pushed 3; echo "$hy_next" >> "$STUB/remote-$hy_repo"
+  expect 1 "an app with a hyphen in its repository's name is bumped" scripts/check-updates.sh --fail --write
+  has "  under its app's name" "| $hy_app | $hy_pin | $hy_next | update (due) |"
+  expect 0 "  the README row too (check-pins)" scripts/check-pins.sh
+else
+  ok "no app with a hyphen in its repository's name in apps.json: bump case skipped"
+fi
 git reset -q --hard; current; pushed 3
 expect 0 "nothing due writes nothing" scripts/check-updates.sh --fail --write
 git diff --quiet && ok "  no change" || bad "  changed: $(git diff --stat)"

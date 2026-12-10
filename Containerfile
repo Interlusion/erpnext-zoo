@@ -38,7 +38,8 @@
 #   - installs Debian's pending updates on top of frappe/base (ADR-003),
 #     keeping frappe/base's edited configuration files (nginx.conf), then
 #     gives group 0 nginx's directories again, as frappe/base does;
-#   - installs Ghostscript (PDF/A-3 for the e-invoice apps' ZUGFeRD PDFs);
+#   - installs Ghostscript (PDF/A-3 for haflinger_saddle's ZUGFeRD PDFs,
+#     with the app's own output intent and sRGB profile);
 #   - ends with the bench: no VOLUME, because an image built on it still
 #     writes to sites/ (a VOLUME would discard that), and no ENTRYPOINT or CMD,
 #     which that image sets.
@@ -110,9 +111,10 @@ RUN apt-get update && \
   chgrp -R 0 /etc/nginx /var/log/nginx /var/lib/nginx /run && \
   chmod -R g=u /etc/nginx /var/log/nginx /var/lib/nginx /run
 
-# Ghostscript (with its bundled srgb.icc): eu_einvoice converts invoice PDFs to
-# PDF/A-3 before embedding the XML (ZUGFeRD). Without it the app falls back to
-# a plain PDF, which strict validators reject.
+# Ghostscript: haflinger_saddle converts the print of a sales invoice to
+# PDF/A-3 with `gs` and its own pdfa/pdfa.ps and pdfa/sRGB2014.icc before
+# embedding the XML (ZUGFeRD). Without it the app makes no ZUGFeRD PDF and the
+# XML alone is the e-invoice.
 RUN apt-get update && \
   DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y ghostscript && \
   rm -rf /var/lib/apt/lists/*

@@ -6,7 +6,8 @@
 # backend: installed apps, a printed PDF, a background job, and the answers
 # through nginx (page, API, assets, Socket.IO).
 # With --from <image>, the site is created with that image (the previous main
-# tag) and then moved to <image> as a user does: the new image's apps.txt,
+# tag) and then moved to <image> as a user does: uninstall-app with the old
+# image for the apps the new one drops, then the new image's apps.txt,
 # `bench migrate`, and install-app for the apps it adds.
 # Removes the stack and its volumes at the end; prints the services' logs if
 # it failed. Needs docker compose. Run by CI after the smoke test.
@@ -62,6 +63,15 @@ in_backend bench new-site --mariadb-user-host-login-scope=% --db-root-username=r
   --db-root-password=admin --admin-password=admin "${install[@]}" "$site"
 
 if [[ -n "$from" ]]; then
+  # An app the new image drops goes first, with the old image that still has
+  # its code (guide, "Move to a new tag"), the last installed first.
+  dropped=$(comm -23 <(apps_of "$from" | sort) <(apps_of "$image" | sort))
+  for app in $(apps_of "$from" | tac); do
+    if grep -qxF "$app" <<<"$dropped"; then
+      step "Uninstall $app (dropped in $image)"
+      in_backend bench --site "$site" uninstall-app "$app" --yes --no-backup
+    fi
+  done
   step "Move to $image"
   export ZOO_IMAGE=$image
   apps_of "$image" | in_backend bash -c 'cat > sites/apps.txt'
