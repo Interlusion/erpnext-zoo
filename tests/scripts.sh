@@ -8,6 +8,9 @@
 # per check; exits 1 if any failed. Run by CI's check job and `make check`.
 # Usage: tests/scripts.sh
 set -uo pipefail
+# The scripts write to these in CI; a stubbed run must not (made-up update
+# tables in Build's job summary).
+unset GITHUB_STEP_SUMMARY GITHUB_OUTPUT
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
