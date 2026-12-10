@@ -38,9 +38,9 @@ One home per fact; elsewhere name it and link.
 | Document | Status |
 |:--|:--|
 | Guides | Active: updated with every change they describe |
-| Architecture overview | Draft until the maintainer accepts it; updated with the change that makes it wrong |
+| Architecture overview | Draft until the maintainer accepts it, then Accepted; updated with the change that makes it wrong |
 | ADRs | Proposed until the maintainer accepts them and they are in effect, then Accepted; superseded by new ADRs rather than rewritten |
-| Specs | Draft until the maintainer accepts them |
+| Specs | Draft until the maintainer accepts them, then Accepted |
 | Backlog | One line per open item; a larger item gets its own file, done or rejected items move to `backlog/archive/` |
 
 The rules for each kind of document are in [AGENTS.md](../AGENTS.md#docs); links are relative Markdown links.

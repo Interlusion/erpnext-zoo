@@ -8,6 +8,9 @@
 # per check; exits 1 if any failed. Run by CI's check job and `make check`.
 # Usage: tests/scripts.sh
 set -uo pipefail
+# The scripts write to these in CI; a stubbed run must not (made-up update
+# tables in Build's job summary).
+unset GITHUB_STEP_SUMMARY GITHUB_OUTPUT
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -243,22 +246,39 @@ expect 2 "a pr- tag gets no release" scripts/release.sh "pr-$new" --dry-run
 # --- prev-tag.sh: REQ-001-PRS-F013 --------------------------------------
 echo "== prev-tag.sh (REQ-001-PRS-F013)"
 fresh
-old=$(scripts/bench-hash.sh --tag)
+first=$(scripts/bench-hash.sh --tag)
 edit build.env 's/^BENCH_BUILD=.*/BENCH_BUILD=2/'
 commit bump
-new=$(scripts/bench-hash.sh --tag)
-decoy="${old%-*}-ffffffffffffffff" # same ERPNext version, sorts last
-printf '%s\n' "$old" "$new" "$decoy" "pr-$new" > "$STUB/tags"
-expect 0 "the first parent's tag, published" scripts/prev-tag.sh "pr-$new"
-[[ "$out" == "$old" ]] && ok "  is $old, not the last by version" || bad "  got '$out', wanted $old"
-printf '%s\n' "$new" "$decoy" > "$STUB/tags"
-expect 0 "the first parent's tag unpublished" scripts/prev-tag.sh "$new"
-[[ "$out" == "$decoy" ]] && ok "  falls back to the newest other main tag" || bad "  got '$out', wanted $decoy"
-printf '%s\n' "$new" "pr-$new" > "$STUB/tags"
-expect 0 "no other main tag" scripts/prev-tag.sh "$new"
-[[ -z "$out" ]] && ok "  prints nothing" || bad "  printed '$out'"
+second=$(scripts/bench-hash.sh --tag)
+edit build.env 's/^BENCH_BUILD=.*/BENCH_BUILD=3/'
+commit bump
+third=$(scripts/bench-hash.sh --tag)
+decoy="${first%-*}-ffffffffffffffff" # same ERPNext version, sorts last, in no commit
+prev_is() { # <description> <wanted tag, or nothing>
+  if [[ "$out" == "$2" ]]; then ok "  $1"; else bad "  $1: got '$out', wanted '$2'"; fi
+}
+printf '%s\n' "$first" "$second" "$decoy" "pr-$third" > "$STUB/tags"
+expect 0 "the first parent's tag, published" scripts/prev-tag.sh "pr-$third"
+prev_is "is it, not the last by version" "$second"
+printf '%s\n' "$first" "$decoy" > "$STUB/tags"
+expect 0 "the first parent's tag unpublished" scripts/prev-tag.sh "$third"
+prev_is "the published one before it" "$first"
+printf '%s\n' "$first" "$second" "$third" "$decoy" > "$STUB/tags"
+edit README.md '1s/$/ x/'
+commit "same inputs"
+expect 0 "a change that keeps the tag" scripts/prev-tag.sh "$third"
+prev_is "the tag before it, not itself" "$second"
+git clone -q --depth 2 "file://$PWD" "$work/shallow"
+expect 2 "a shallow clone without a published tag fails" "$work/shallow/scripts/prev-tag.sh" "$third"
+rm -rf "$work/shallow"
+printf '%s\n' "$third" "$decoy" > "$STUB/tags"
+expect 0 "no published tag in the history" scripts/prev-tag.sh "$third"
+prev_is "prints nothing" ""
+printf '%s\n' "$third" "pr-$third" > "$STUB/tags"
+expect 0 "no other main tag" scripts/prev-tag.sh "$third"
+prev_is "prints nothing" ""
 touch "$STUB/curl-fail"
-expect 2 "a failed registry lookup fails" scripts/prev-tag.sh "$new"
+expect 2 "a failed registry lookup fails" scripts/prev-tag.sh "$third"
 rm -f "$STUB/curl-fail"
 
 # --- delete-pr-images.sh: REQ-001-PRS-F011 ------------------------------
