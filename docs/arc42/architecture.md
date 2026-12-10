@@ -93,7 +93,7 @@ flowchart LR
 | The image | Two stages: `builder` on `frappe/build` runs `bench init` with the apps and builds the assets; `bench` on `frappe/base` takes the bench and adds Debian's updates, Ghostscript and frappe_docker's entrypoint | `Containerfile` |
 | Tag | `<ERPNext version>-<hash of the inputs>`; never overwritten | `scripts/bench-hash.sh`, [ADR-001](adr/ADR-001-tags-from-the-inputs.md) |
 | Static checks | Pins, vendored files, links, linters | `scripts/check-*.sh`, `scripts/lint.sh`, `tools/Dockerfile` |
-| Image tests | Without a site (apps, versions, deviations); with a site (fresh and upgraded, printed, served through nginx) | `scripts/smoke-test.sh`, `scripts/site-test.sh`, [REQ-001](../specs/req-001-bench-image.md) PRS-F004 and PRS-F013 |
+| Image tests | Without a site (apps, versions, deviations); with a site (fresh and upgraded, printed, served through nginx, an e-invoice made and received) | `scripts/smoke-test.sh`, `scripts/site-test.sh`, [REQ-001](../specs/req-001-bench-image.md) PRS-F004 and PRS-F013 |
 | Registry lookups | Is a tag published, which main tags exist, which one an upgrade starts from | `scripts/tag-status.sh`, `scripts/main-tags.sh`, `scripts/prev-tag.sh` |
 | Publishing | Release notes from the inputs; deleting old `pr-` images | `scripts/release.sh`, `scripts/delete-pr-images.sh` |
 | Updates | Newer upstream releases, the bump | `scripts/check-updates.sh`, `scripts/pin-bases.sh` |

@@ -3,8 +3,9 @@
 # backend, websocket, worker and nginx (scripts/site-test.compose.yaml).
 # Creates a site with the apps of sites/apps.txt in its order, migrates it,
 # backs it up and restores it, and runs scripts/site-test-site.py in the
-# backend: installed apps, a printed PDF, a background job, and the answers
-# through nginx (page, API, assets, Socket.IO).
+# backend: installed apps, a printed PDF, a background job, the answers
+# through nginx (page, API, assets, Socket.IO), and an e-invoice made and
+# received.
 # With --from <image>, the site is created with that image (the previous main
 # tag) and then moved to <image> as a user does: uninstall-app with the old
 # image for the apps the new one drops, then the new image's apps.txt,
