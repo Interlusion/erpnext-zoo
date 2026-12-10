@@ -2,7 +2,7 @@
 
 | Meta | Value |
 |:-----|:------|
-| **Status** | Draft |
+| **Status** | Accepted |
 | **Date** | 2026-12-10 |
 | **Author** | loxy (drafted with Claude) |
 
