@@ -288,6 +288,7 @@ git rev-parse HEAD > "$STUB/rev-$old"
 git tag "$old"
 edit apps.json "s/\"$pin_re\"/\"$pin_next\"/"
 edit build.env 's/^BENCH_BUILD=.*/BENCH_BUILD=2/'
+edit build.env "s/^BASE_DIGEST=.*/BASE_DIGEST=sha256:$(printf %064d 1)/"
 jq '. + [{"url": "https://github.com/example/an-added-app.git", "branch": "v0.1.0"}]' apps.json > "$work/a" && cp "$work/a" apps.json
 commit bump
 new=$(scripts/bench-hash.sh --tag)
@@ -298,6 +299,8 @@ has "  the image with its digest" "erpnext-zoo:$new@sha256:$new"
 has "  the previous release" "### Versions since $old"
 has "  the changed app pin" "| $app | \`$pin\` | \`$pin_next\` |"
 has "  the changed BENCH_BUILD" '| BENCH_BUILD | `1` | `2` |'
+has "  a base image pushed again under its tag" "@$(printf %012d 0)\` |"
+lacks "  no unchanged base image" "| frappe/build |"
 has "  an added app by its app's name (\"-\" as \"_\")" '| an_added_app | – | `v0.1.0` |'
 lacks "  no unchanged pin" "| erpnext |"
 has "  the attestation check" "--repo Interlusion/erpnext-zoo --source-ref refs/heads/main"

@@ -71,15 +71,16 @@ fi
 prev=$(git for-each-ref --merged "$rev" --sort=-committerdate --format='%(refname:short)' refs/tags |
   grep -E "$tag_re" | grep -vxF "$tag" | head -1 || true)
 
-# "name<TAB>version" for each pin at a commit.
+# "name<TAB>version" for each pin at a commit; a base image with the start of
+# its digest, as its tag can be pushed again.
 versions() {
   local env
   env=$(git show "$1:build.env")
   val() { sed -n "s/^$1=//p" <<<"$env"; }
   printf 'frappe\t%s\n' "$(val FRAPPE_BRANCH)"
   git show "$1:apps.json" | jq -r '.[] | [(.url | rtrimstr("/") | rtrimstr(".git") | split("/") | last | gsub("-"; "_")), .branch] | @tsv'
-  printf 'frappe/base\t%s\n' "$(val BASE_TAG)"
-  printf 'frappe/build\t%s\n' "$(val BUILD_TAG)"
+  printf 'frappe/base\t%s\n' "$(val BASE_TAG)@$(val BASE_DIGEST | cut -c8-19)"
+  printf 'frappe/build\t%s\n' "$(val BUILD_TAG)@$(val BUILD_DIGEST | cut -c8-19)"
   printf 'frappe_docker\t%s\n' "$(git show "$1:Containerfile" | sed -n 's/^# Based on frappe_docker \(v[^ ]*\) .*/\1/p')"
   printf 'BENCH_BUILD\t%s\n' "$(val BENCH_BUILD)"
 }
