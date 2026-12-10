@@ -102,15 +102,21 @@ check(not (BENCH / "sites/assets").exists(), "no sites/assets (moved to frappe-b
 check((BENCH / "env/bin/gunicorn").is_file(), "env/bin/gunicorn")
 check((BENCH / "apps/frappe/socketio.js").is_file(), "apps/frappe/socketio.js")
 check((BENCH / "apps/frappe/node_modules/socket.io").is_dir(), "apps/frappe/node_modules has socket.io")
-# Only each app's own node_modules (the build removes its frontends').
-nested = []
+# Only each app's own node_modules (the build removes its frontends'), and no
+# build tools in it, at any depth.
+BUILD_TOOLS = re.compile(r"@?esbuild|esbuild-.*|typescript|lucide-static")
+nested, tools = [], []
 for app in (BENCH / "apps").iterdir():
 	for root, dirs, _ in os.walk(app):
 		if "node_modules" in dirs:
 			dirs.remove("node_modules")
 			if Path(root) != app and not os.path.islink(os.path.join(root, "node_modules")):
 				nested.append(os.path.relpath(root, BENCH / "apps") + "/node_modules")
+	for modules in [app / "node_modules", *(app / "node_modules").rglob("node_modules")]:
+		if modules.is_dir():
+			tools += [str(d.relative_to(BENCH / "apps")) for d in modules.iterdir() if BUILD_TOOLS.fullmatch(d.name)]
 check(not nested, "no node_modules of the apps' frontends" + (f": {nested[:5]}" if nested else ""))
+check(not tools, "no esbuild, typescript or lucide-static in the apps' node_modules" + (f": {tools[:5]}" if tools else ""))
 for script in ["entrypoint.sh", "start.sh"]:
 	path = Path("/usr/local/bin") / script
 	check(path.is_file() and os.access(path, os.X_OK), f"{path} executable")
