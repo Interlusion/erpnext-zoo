@@ -119,7 +119,7 @@ sequenceDiagram
     C->>B: build=true
     B->>B: build.sh, smoke test (and that it fails a broken image)
     B->>R: pull the previous main tag (prev-tag.sh)
-    B->>B: site test, upgraded from it; site test, fresh
+    B->>B: site test, upgraded from it, then fresh
     B->>B: trivy scan and SBOM (reports, doesn't fail)
     B->>R: log in, push, digest
     B->>A: digest, SBOM
@@ -144,7 +144,7 @@ sequenceDiagram
   participant B as build.yml
   U->>S: --fail --write
   S->>Up: git ls-remote tags, Docker Hub digests, frappe/erpnext provenance
-  S-->>U: report; apps.json, build.env, README bumped
+  S-->>U: report, with apps.json, build.env and README bumped
   U->>I: create, update or close "Upstream updates available"
   opt update due and a bump written
     U->>P: commit and force-push (only over its own commits)
