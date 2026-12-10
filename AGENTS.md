@@ -64,10 +64,11 @@ which apps are in `apps.json`. `README.md` explains tags, use and updates.
   Image changes are `feat(image): …` or `fix(image): …`, e.g.
   `feat(image): ERPNext v16.62.0`.
 - Keep scripts and agents off `api.github.com` (60 requests/h unauthenticated):
-  use `git ls-remote`, `raw.githubusercontent.com`, `releases.atom`.
+  use `git ls-remote`, `raw.githubusercontent.com`, `releases.atom`. Only CI
+  calls it, with the workflow's token.
 - Linters (CI and `make lint`, `scripts/lint.sh`): actionlint and zizmor for
-  workflows, shellcheck for scripts, hadolint for the Containerfile, gitleaks
-  for the history. Their images are pinned in `tools/Dockerfile`, the one
-  place to name a tool image.
+  workflows, shellcheck for scripts, ruff for Python, hadolint for the
+  Containerfile, gitleaks for the history. Their images are pinned in
+  `tools/Dockerfile`, the one place to name a tool image.
 - Markdown links are relative, never wiki-links; `scripts/check-links.sh`
   checks them.

@@ -80,7 +80,14 @@ It is a throwaway test stack: no scheduler, no published port, passwords in plai
 
 **PDFs.** Frappe v16 prints PDFs with Chrome by default (Print Settings, PDF Generator; wkhtmltopdf is deprecated and goes in v17). Point it at the image's Chromium, as frappe_docker's configurator does: `bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell`. Without `chromium_path`, Frappe downloads a Chromium of its own into the bench at the first print, in every container that prints, from the internet; in CI that Chromium did not start, and printing failed.
 
-**Flow server.** From v16.60, Frappe's agent module Flow talks to one server per bench over the socket `flow-server/flow.sock` in the bench; without it Flow answers "flow server unreachable". By default (`flow_server_manager` unset or `local` in `common_site_config.json`) Frappe starts that server itself, in whichever container runs `bench new-site`, `bench migrate` or `bench flow-server start`, and it ends with that container. To run it for good, give it a service of its own with the command `bench flow-server serve` and the environment `FLOW_SERVER_MANAGER=supervisor` (Frappe's own process definition in its `pyproject.toml`); its first start sets `flow_server_manager: supervisor` for the bench, and Frappe stops starting servers itself. The web server and the workers reach the socket only when they share `/home/frappe/frappe-bench/flow-server` with it, a volume of its own, all as uid 1000. Without Flow in use, none of this is needed.
+**Flow server.** From v16.60, Frappe's agent module Flow talks to one server per bench over the socket `flow-server/flow.sock` in the bench; without it Flow answers "flow server unreachable". By default (`flow_server_manager` unset or `local` in `common_site_config.json`) Frappe starts that server itself, in whichever container runs `bench new-site`, `bench migrate` or `bench flow-server start`, and it ends with that container. To run it for good, give it a service of its own:
+
+1. **In your image**, as `frappe` before `VOLUME`: `RUN mkdir flow-server`. The image has no such directory, so a new named volume there would belong to root and the server couldn't write to it.
+2. **Share two volumes** between this service, the web server and the workers, all as uid 1000: `/home/frappe/frappe-bench/flow-server` (the socket) and `sites`.
+3. **Tell it where the web server is**: `bench set-config -g flow_server_url http://<backend service>:8000`, before its first start. It calls the web server back for tools and finished runs, by default on `127.0.0.1`, which is its own container.
+4. **Run it** with the environment `FLOW_SERVER_MANAGER=supervisor` and the command `bash -c 'rm -f flow-server/daemon.pid && exec bench flow-server serve'`. Frappe looks up the process of a `daemon.pid` it finds with `ps`, which the image doesn't have, so without the `rm` every start after the first fails.
+
+Its first start sets `flow_server_manager: supervisor` for the bench, and Frappe stops starting servers itself. CI doesn't test this setup. Without Flow in use, none of this is needed.
 
 ## 6. Move to a new tag
 
@@ -89,7 +96,20 @@ A new tag can bring database patches, which `bench migrate` applies and can't ta
 1. **Read the releases** between your tag and the new one ([releases](https://github.com/Interlusion/erpnext-zoo/releases): the versions that changed), and the release notes of the apps that changed.
 2. **Build and test your image** on the new tag, on a copy of a site restored from a backup, before production.
 3. **Back up** each site in a backend container, with its files: `bench --site <site> backup --with-files`. Copy the backup out of the `sites` volume (`sites/<site>/private/backups/`), together with `sites/<site>/site_config.json`: its `encryption_key` decrypts the stored passwords, and a restore without it loses them.
-4. **Switch**: `bench --site <site> set-maintenance-mode on`, stop the workers and the scheduler, start every service on the new image, then run `bench --site <site> migrate` once, in one container. An app the new image adds: `bench --site <site> install-app <app>`, in the order of `sites/apps.txt`; an app it drops: `uninstall-app` with the old image, before the switch (below). Once every service runs the new image, `bench --site <site> clear-cache`: the Redis cache all services share can still name the old image's asset bundles, and Chromium PDFs then fail with "Attempted Unauthorized File Access" or lack Frappe's print stylesheet. Then `set-maintenance-mode off`.
+4. **Switch**:
+   1. `bench --site <site> set-maintenance-mode on`, and stop the workers and the scheduler. Maintenance mode still serves reads; `bench set-config -g allow_reads_during_maintenance 0` stops those too.
+   2. An app the new image drops: `uninstall-app` with the old image, now (below).
+   3. Start the backend on the new image.
+   4. If the new image adds or drops an app, replace `sites/apps.txt`: the `sites` volume keeps the old one, and `install-app` refuses an app that isn't in it ("App … not in apps.txt"). frappe_docker's configurator rewrites it at each start; without one:
+
+      ```bash
+      docker run --rm --entrypoint cat <new image> sites/apps.txt > apps.txt
+      docker compose exec -T backend sh -c 'cat > sites/apps.txt' < apps.txt
+      ```
+
+   5. `bench --site <site> migrate` once, in one container.
+   6. An app the new image adds: `bench --site <site> install-app <app>`, in the order of `sites/apps.txt`.
+   7. Start the other services on the new image. Once every service runs the new image, `bench --site <site> clear-cache`: the Redis cache all services share can still name the old image's asset bundles, and Chromium PDFs then fail with "Attempted Unauthorized File Access" or lack Frappe's print stylesheet. Then `set-maintenance-mode off`.
 5. **Back out** by restoring, not by starting the old image: a migrated database doesn't fit the old code. Start the old image and `bench --site <site> restore <database backup> --with-public-files <…> --with-private-files <…>`.
 
 **An app the new image drops.** `bench --site <site> uninstall-app <app>` deletes the app's DocTypes with their records, but not the custom fields it added without naming its module. Those stay on the forms with their values. One that links to a deleted DocType blocks every change of its form, other apps' installs included ("Options must be a valid DocType for field …"), so delete it right after the uninstall; the column and its values stay in the database. Known so far:

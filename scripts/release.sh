@@ -5,11 +5,12 @@
 # digest, the attestation check, the versions that changed since the previous
 # release, and the merged pull requests (GitHub's generated notes). A tag
 # that has a release is left alone, so a rerun changes nothing and a merge
-# without a new image creates the release its tag still lacks. Only the tag
+# without a new image creates the release its tag still lacks. An image whose
+# provenance or SBOM attestation doesn't verify gets no release. Only the tag
 # of the current inputs (scripts/bench-hash.sh --tag) is marked "Latest", so
 # a release created by hand for an older tag doesn't take it. Needs the git
 # history with tags (fetch-depth 0) and, unless --dry-run, gh with contents
-# write (GH_TOKEN). Reads the registry anonymously (the package is public).
+# write and attestations read (GH_TOKEN). Reads the registry anonymously (the package is public).
 # Run by build.yml on main with the tag of main's inputs.
 # Usage: scripts/release.sh <tag> [--dry-run]   (--dry-run prints the notes)
 set -euo pipefail
@@ -17,9 +18,14 @@ cd "$(dirname "$0")/.."
 
 tag=${1:?usage: $0 <tag> [--dry-run]}
 dry_run=false
-[[ "${2:-}" == --dry-run ]] && dry_run=true
+case "${2:-}" in
+  "") ;;
+  --dry-run) dry_run=true ;;
+  *) echo "usage: $0 <tag> [--dry-run]" >&2; exit 2 ;;
+esac
 image=ghcr.io/interlusion/erpnext-zoo
 repo=${image#ghcr.io/}
+guide=https://github.com/Interlusion/erpnext-zoo/blob/main/docs/guides/building-on-the-image.md#6-move-to-a-new-tag
 tag_re='^[0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{16}$'
 
 token=$(curl -fsS --retry 3 "https://ghcr.io/token?scope=repository:$repo:pull" | jq -r .token)
@@ -46,6 +52,19 @@ rev=$(registry "https://ghcr.io/v2/$repo/blobs/$config" |
 if ! git cat-file -e "$rev^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$rev" HEAD; then
   echo "$image:$tag was built from $rev, which isn't in this branch's history" >&2
   exit 1
+fi
+
+# The notes tell users to verify the attestations, so they must exist: the tag
+# is pushed before the job that attests it, and a later run finds it published
+# and attests nothing.
+if ! $dry_run; then
+  for type in https://slsa.dev/provenance/v1 https://cyclonedx.org/bom; do
+    if ! gh attestation verify "oci://$image@$digest" --repo Interlusion/erpnext-zoo \
+      --source-ref refs/heads/main --predicate-type "$type" > /dev/null; then
+      echo "::error::$image:$tag has no verifiable $type attestation: no release (docs/guides/maintaining.md, \"CI\")." >&2
+      exit 1
+    fi
+  done
 fi
 
 # The previous release: the newest main tag on the history of $rev.
@@ -90,6 +109,12 @@ trap 'rm -f "$notes"' EXIT
       echo "|:--|:--|:--|"
       awk -F'\t' '{ printf "| %s | %s | %s |\n", $1, ($2 == "" ? "–" : "`" $2 "`"), ($3 == "" ? "removed" : "`" $3 "`") }' <<<"$changed"
     fi
+    echo
+    awk -F'\t' '
+      $2 == "" { printf "**%s is new**: `bench migrate` does not install it.\n\n", $1 }
+      $3 == "" { printf "**%s is removed**: uninstall it from each site with the old image, before the switch.\n\n", $1 }
+    ' <<<"$changed"
+    echo "Moving a site to this tag: [the steps]($guide)."
   fi
 } > "$notes"
 

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Lists newer upstream releases for every pin, within the pinned major version
 # (a major upgrade is planned, not picked up). No GitHub API: tags come from
-# `git ls-remote`, image tags and dates from Docker Hub.
+# `git ls-remote`, the age of the ERPNext pin from its tag's commit, image tags
+# from Docker Hub.
 #
 # Policy (docs/guides/maintaining.md, "Updates"):
 #   - an app other than ERPNext with a newer release is due: they release
@@ -79,6 +80,18 @@ latest_frappe_docker() {
     sed 's|.*refs/tags/||' | grep -E "^v[0-9]+\.[0-9]+\.[0-9]+(\+f$fmajor)?\$" | sort -V | tail -1
 }
 
+# Unix time of a release: its tag's commit, fetched without history or files.
+# Not Docker Hub's push date, which moves when the image is pushed again.
+released() { # url tag
+  local dir rc=0
+  dir=$(mktemp -d)
+  { git init -q --bare "$dir" &&
+    timeout 60 git -C "$dir" fetch -q --depth 1 --filter=tree:0 "$1" "refs/tags/$2" &&
+    git -C "$dir" log -1 --format=%ct FETCH_HEAD; } || rc=$?
+  rm -rf "$dir"
+  return "$rc"
+}
+
 newer() { [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$2" ]]; }
 major() { echo "${1%%.*}"; }
 
@@ -91,13 +104,10 @@ row() { # name pinned latest kind(app|erpnext|info) [age-days] [url]
     case "$4" in
       app) mark="update (due)"; due=$((due + 1)); bumps+=("$6"$'\t'"$3") ;;
       erpnext)
-        # No frappe/erpnext image for the pin on Docker Hub: can't date it, so
-        # treat it as due rather than as a lookup failure (which would stop
-        # the weekly issue from being updated).
-        if [[ -z "${5:-}" ]]; then mark="update (due: pin age unknown)"
+        if [[ -z "${5:-}" ]]; then mark="update (pin age: lookup failed)"; failed=$((failed + 1))
         elif (( $5 > max_age )); then mark="update (due: pin is $5 days old)"
         else mark="update (pin is $5 days old)"; fi
-        [[ "$mark" == *due* ]] && { due=$((due + 1)); bumps+=("$6"$'\t'"$3"); } ;;
+        [[ "$mark" == *"(due"* ]] && { due=$((due + 1)); bumps+=("$6"$'\t'"$3"); } ;;
     esac
   fi
   out+=("$(printf '| %s | %s | %s | %s |' "$1" "$2" "${3:--}" "$mark")")
@@ -112,9 +122,10 @@ while IFS=$'\t' read -r url branch; do
   fi
   latest=$(latest_git "$url" "$(major "$branch")" || true)
   if [[ "$name" == erpnext ]]; then
-    pushed=$(hub "erpnext/tags/$branch" | jq -r '.tag_last_pushed // empty' || true)
     age=""
-    [[ -n "$pushed" ]] && age=$(( ($(date -u +%s) - $(date -u -d "$pushed" +%s)) / 86400 ))
+    if [[ -n "$latest" ]] && newer "$branch" "$latest" && date=$(released "$url" "$branch"); then
+      age=$(( ($(date -u +%s) - date) / 86400 ))
+    fi
     row "$name" "$branch" "$latest" erpnext "$age" "$url"
   else
     row "$name" "$branch" "$latest" app "" "$url"
@@ -145,7 +156,7 @@ row frappe_docker "${docker_pin:-unknown}" "$([[ -n "$docker_pin" ]] && latest_f
   echo "|:--|:--|:--|:--|"
   printf '%s\n' "${out[@]}"
   echo
-  echo "$updates update(s), $due due, $failed lookup failure(s). ERPNext is due when its pin is older than $max_age days."
+  echo "$updates update(s), $due due, $failed lookup failure(s). ERPNext is due when the pinned release is older than $max_age days."
   echo "Frappe, the base images and frappe_docker follow ERPNext: see docs/guides/maintaining.md, \"Updates\"."
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 

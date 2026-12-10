@@ -16,7 +16,7 @@ The apps of [apps.json](apps.json), installed in this order after Frappe, at the
 | [erpnext](https://github.com/frappe/erpnext) | `v16.63.0` | GPL-3.0 | ERP |
 | [erpnext_germany](https://github.com/alyf-de/erpnext_germany) | `v16.3.0` | GPL-3.0 | Summen- und Saldenliste, Zusammenfassende Meldung, EU VAT-ID check, GDPdU export |
 | [erpnext_datev](https://github.com/alyf-de/erpnext_datev) | `v16.1.0` | GPL-3.0 | DATEV CSV export |
-| [haflinger_saddle](https://github.com/Interlusion/haflinger-saddle) | `v0.3.0` | GPL-3.0 | XRechnung / ZUGFeRD, outgoing and incoming, on [Haflinger](https://pypi.org/project/haflinger/) |
+| [haflinger_saddle](https://github.com/Interlusion/haflinger-saddle) | `v0.3.0` | GPL-3.0 | XRechnung / ZUGFeRD, outgoing and incoming, on [Haflinger](https://pypi.org/project/haflinger/); both young, still in development |
 | [banking](https://github.com/alyf-de/banking) | `v16.8.0` | GPL-3.0 | EBICS bank connection (paid subscription), bank reconciliation |
 | [simple_subscription](https://github.com/alyf-de/simple_subscription) | `v16.1.0` | MIT | Recurring invoices |
 

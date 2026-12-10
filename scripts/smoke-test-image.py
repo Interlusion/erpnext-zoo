@@ -33,7 +33,7 @@ check(
 	len(installed) == len(PINS) and installed[:1] == ["frappe"],
 	f"sites/apps.txt is {' '.join(installed)} ({len(PINS)} expected, frappe first)",
 )
-for app, (repo, pin) in zip(installed, PINS):
+for app, (repo, pin) in zip(installed, PINS, strict=False):
 	label = app if app == repo else f"{app} ({repo})"
 	try:
 		have = getattr(importlib.import_module(app), "__version__", "?")
@@ -153,8 +153,8 @@ else:
 				shutil.copyfile(pdfa_files / name, work / name)
 			subprocess.run(
 				["gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dPDFA=3", "-dPDFACompatibilityPolicy=2",
-				 "-sColorConversionStrategy=RGB", "-sDEVICE=pdfwrite", "--permit-file-read=sRGB2014.icc",
-				 "-sOutputFile=pdfa.pdf", "pdfa.ps", "printed.pdf"],
+				"-sColorConversionStrategy=RGB", "-sDEVICE=pdfwrite", "--permit-file-read=sRGB2014.icc",
+				"-sOutputFile=pdfa.pdf", "pdfa.ps", "printed.pdf"],
 				cwd=work, capture_output=True, check=True)
 			root = PdfReader(work / "pdfa.pdf").trailer["/Root"]
 			xmp = root["/Metadata"].get_object().get_data() if "/Metadata" in root else b""
