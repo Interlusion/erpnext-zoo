@@ -115,28 +115,35 @@ except Exception as e:
 # PDF/A-3 conversion as haflinger_saddle does it for its ZUGFeRD PDF
 # (haflinger_saddle/zugferd.py): Ghostscript from PATH, in a folder with the
 # print and the app's own pdfa/pdfa.ps and pdfa/sRGB2014.icc, SAFER, allowed
-# to read only the profile.
-try:
-	spec = importlib.util.find_spec("haflinger_saddle")
-	pdfa_files = Path(spec.origin).parent / "pdfa" if spec and spec.origin else None
-	check(pdfa_files is not None and all((pdfa_files / f).is_file() for f in ("pdfa.ps", "sRGB2014.icc")),
-		f"haflinger_saddle's pdfa.ps and sRGB2014.icc ({pdfa_files or 'app not found'})")
-	pdf = subprocess.run(["gs", "-q", "-sDEVICE=pdfwrite", "-o", "-", "-c", "showpage"], capture_output=True, check=True).stdout
-	with tempfile.TemporaryDirectory() as folder:
-		work = Path(folder)
-		(work / "printed.pdf").write_bytes(pdf)
-		for name in ("pdfa.ps", "sRGB2014.icc"):
-			shutil.copyfile(pdfa_files / name, work / name)
-		subprocess.run(
-			["gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dPDFA=3", "-dPDFACompatibilityPolicy=2",
-			 "-sColorConversionStrategy=RGB", "-sDEVICE=pdfwrite", "--permit-file-read=sRGB2014.icc",
-			 "-sOutputFile=pdfa.pdf", "pdfa.ps", "printed.pdf"],
-			cwd=work, capture_output=True, check=True)
-		pdfa = (work / "pdfa.pdf").read_bytes()
-	check(b"pdfaid:part='3'" in pdfa and b"/OutputIntents" in pdfa,
-		f"PDF/A-3 conversion ({len(pdfa)} bytes, PDF/A-3 identification and output intent)")
-except Exception as e:
-	check(False, f"PDF/A-3 conversion: {e!r}")
+# to read only the profile. The result is read with pypdf (Frappe's), not
+# searched as bytes: the catalog may sit in a compressed object stream.
+spec = importlib.util.find_spec("haflinger_saddle")
+pdfa_files = Path(spec.origin).parent / "pdfa" if spec and spec.origin else None
+if pdfa_files is None or not all((pdfa_files / f).is_file() for f in ("pdfa.ps", "sRGB2014.icc")):
+	check(False, f"haflinger_saddle's pdfa.ps and sRGB2014.icc ({pdfa_files or 'app not found'}): PDF/A-3 conversion not checked")
+else:
+	try:
+		from pypdf import PdfReader
+
+		pdf = subprocess.run(["gs", "-q", "-sDEVICE=pdfwrite", "-o", "-", "-c", "showpage"], capture_output=True, check=True).stdout
+		with tempfile.TemporaryDirectory() as folder:
+			work = Path(folder)
+			(work / "printed.pdf").write_bytes(pdf)
+			for name in ("pdfa.ps", "sRGB2014.icc"):
+				shutil.copyfile(pdfa_files / name, work / name)
+			subprocess.run(
+				["gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dPDFA=3", "-dPDFACompatibilityPolicy=2",
+				 "-sColorConversionStrategy=RGB", "-sDEVICE=pdfwrite", "--permit-file-read=sRGB2014.icc",
+				 "-sOutputFile=pdfa.pdf", "pdfa.ps", "printed.pdf"],
+				cwd=work, capture_output=True, check=True)
+			root = PdfReader(work / "pdfa.pdf").trailer["/Root"]
+			xmp = root["/Metadata"].get_object().get_data() if "/Metadata" in root else b""
+			intents = root.get("/OutputIntents") or []
+		part = re.search(rb"pdfaid:part(?:=['\"]|>)(\d)", xmp)
+		check(part is not None and part.group(1) == b"3" and len(intents) > 0,
+			f"PDF/A-3 conversion (pdfaid:part {part.group(1).decode() if part else 'missing'}, {len(intents)} output intent(s))")
+	except Exception as e:
+		check(False, f"PDF/A-3 conversion: {e!r}")
 
 print(f"\n{len(failures)} check(s) failed" if failures else "\nall checks passed")
 raise SystemExit(1 if failures else 0)

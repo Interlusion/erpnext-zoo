@@ -221,6 +221,7 @@ git rev-parse HEAD > "$STUB/rev-$old"
 git tag "$old"
 edit apps.json "s/\"$pin_re\"/\"$pin_next\"/"
 edit build.env 's/^BENCH_BUILD=.*/BENCH_BUILD=2/'
+jq '. + [{"url": "https://github.com/example/an-added-app.git", "branch": "v0.1.0"}]' apps.json > "$work/a" && cp "$work/a" apps.json
 commit bump
 new=$(scripts/bench-hash.sh --tag)
 git rev-parse HEAD > "$STUB/rev-$new"
@@ -230,6 +231,7 @@ has "  the image with its digest" "erpnext-zoo:$new@sha256:$new"
 has "  the previous release" "### Versions since $old"
 has "  the changed app pin" "| $app | \`$pin\` | \`$pin_next\` |"
 has "  the changed BENCH_BUILD" '| BENCH_BUILD | `1` | `2` |'
+has "  an added app by its app's name (\"-\" as \"_\")" '| an_added_app | – | `v0.1.0` |'
 lacks "  no unchanged pin" "| erpnext |"
 has "  the attestation check" "--repo Interlusion/erpnext-zoo --source-ref refs/heads/main"
 echo "0000000000000000000000000000000000000000" > "$STUB/rev-$new"
@@ -346,8 +348,8 @@ has "  says what it bumped" "new digests (re-pushed)"
 expect 0 "  the result passes check-pins" scripts/check-pins.sh
 # An app whose repository's name has a hyphen: bench names it with "_", and
 # the report, the bump and the README row use that name.
-read -r hy_repo hy_pin < <(jq -r '[.[1:][] | select((.url | split("/") | last | test("-")) and (.branch | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))][0]
-  | [(.url | split("/") | last), .branch] | @tsv' apps.json)
+read -r hy_repo hy_pin < <(jq -r '[.[1:][] | (.url | sub("/+$"; "") | sub("\\.git$"; "") | split("/") | last) as $repo
+  | select(($repo | test("-")) and (.branch | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))) | [$repo, .branch]][0] | @tsv' apps.json)
 if [[ -n "${hy_repo:-}" ]]; then
   hy_app=${hy_repo//-/_}
   hy_next=$(awk -F. -v OFS=. '{ $3 = $3 + 1; print }' <<<"$hy_pin")

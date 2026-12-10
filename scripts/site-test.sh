@@ -106,5 +106,6 @@ in_backend bash -ec "
 step "Start and check"
 compose up -d backend websocket worker frontend
 compose cp scripts/site-test-site.py backend:/tmp/site-test-site.py
-compose exec -T backend /home/frappe/frappe-bench/env/bin/python /tmp/site-test-site.py "$site"
+compose exec -T -e ADDED="$(tr '\n' ' ' <<<"${added:-}")" backend \
+  /home/frappe/frappe-bench/env/bin/python /tmp/site-test-site.py "$site"
 echo "Site test passed: $image${from:+ (from $from)}"

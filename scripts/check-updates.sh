@@ -4,7 +4,9 @@
 # `git ls-remote`, image tags and dates from Docker Hub.
 #
 # Policy (docs/guides/maintaining.md, "Updates"):
-#   - an ALYF app with a newer release is due: they release rarely;
+#   - an app other than ERPNext with a newer release is due: they release
+#     rarely. For an app on 0.x (its own version line), "the major" is v0,
+#     so a new minor, which may break, is due too: read its notes in the PR;
 #   - ERPNext releases almost weekly; it is due only when the pinned release is
 #     older than MAX_ERPNEXT_AGE_DAYS (default 30) and a newer one exists;
 #   - Frappe, the base images and frappe_docker (the release the Containerfile
