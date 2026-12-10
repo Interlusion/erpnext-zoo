@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from importlib.metadata import PackageNotFoundError, requires, version
 from pathlib import Path
@@ -43,6 +44,25 @@ for app, (repo, pin) in zip(installed, PINS):
 		check(have == pin[1:], f"{label} {have} matches pin {pin}")
 	else:
 		print(f"info  {label} {have} (commit pin {pin[:12]})")
+
+# ADR-006: saxonche runs only in Haflinger's worker process, never in the
+# process that imports the apps and Haflinger; and the image carries the
+# notices compiled for the saxonche it holds.
+try:
+	importlib.import_module("haflinger")
+	check("saxonche" not in sys.modules, "importing the apps and Haflinger leaves saxonche unloaded")
+except Exception as e:
+	check(False, f"import haflinger: {e!r}")
+notices = Path("/usr/local/share/licenses/saxonche")
+compiled = re.search(r"^Compiled for: saxonche (\S+)$", (notices / "README.md").read_text(), re.M) if (notices / "README.md").is_file() else None
+try:
+	saxonche = version("saxonche")
+except PackageNotFoundError:
+	saxonche = None
+check(
+	compiled is not None and saxonche == compiled.group(1) and (notices / "saxon/LICENSE.txt").is_file(),
+	f"saxonche {saxonche}: notices in {notices}, compiled for {compiled.group(1) if compiled else 'none found'}",
+)
 
 # Requirements: Frappe's own pins hold (ADR-002: an app's range must not move
 # a shared package), and so does every other installed package's (what

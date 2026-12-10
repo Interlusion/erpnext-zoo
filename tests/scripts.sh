@@ -151,6 +151,8 @@ tag_moves yes "a Containerfile line" Containerfile 's/^USER frappe$/USER  frappe
 tag_moves yes "a Containerfile parser directive" Containerfile '1s/dockerfile:1/dockerfile:1.12/'
 tag_moves yes "a scripts/build.sh line" scripts/build.sh 's/--platform linux\/amd64/--platform linux\/arm64/'
 tag_moves yes "a file in resources/" resources/start.sh '$a# x'
+tag_moves yes "a notice the image carries" LICENSES/saxonche/saxon/JLINE2.txt '$a x'
+tag_moves no "another licence file" LICENSES/frappe_docker-MIT.txt '$a x'
 tag_moves no "a Containerfile comment" Containerfile '5s/$/ x/'
 tag_moves no "a scripts/build.sh comment" scripts/build.sh '2s/$/ x/'
 tag_moves no "a build.env comment" build.env '1s/$/ x/'
