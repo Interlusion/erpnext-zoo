@@ -10,6 +10,8 @@
 
 haflinger_saddle (GPL-3.0) replaces eu_einvoice. It depends on Haflinger (Apache-2.0), which validates incoming e-invoices against the official rules with [saxonche](https://pypi.org/project/saxonche/), SaxonC-HE by Saxonica. Saxon's own code is under the MPL-2.0, and most of its files are marked "Incompatible With Secondary Licenses", which switches off the MPL's path to combining them with GPL code. Saxonica neither allows nor forbids using it beside GPL code and offers no extra permission (haflinger-saddle's backlog, ITEM-002).
 
+saxonche isn't new in the image: eu_einvoice (GPL-3.0) requires `saxonche>=12.5.0,<13.0.0`, and the tags published with it hold saxonche 12.10.1 (their SBOMs), without notices, as that wheel has none either. eu_einvoice imports it into the process of ERPNext (`eu_einvoice/schematron/__init__.py`). The question below therefore applied before this change, and more directly.
+
 The image is published on ghcr.io, so it conveys ERPNext, haflinger_saddle and saxonche together. Running them is unconditional under the GPL (sections 2 and 9); conveying them together is where the question arises.
 
 Haflinger never loads saxonche in its caller's process: a worker, a new Python interpreter started with `subprocess`, compiles and runs the stylesheets, and only text passes between them over pipes (Haflinger's ADR-010, `haflinger/_saxon.py`). The processes of ERPNext and haflinger_saddle therefore never hold Saxon's code.
@@ -35,7 +37,7 @@ The saxonche wheel holds no licence files or notices, although it contains, besi
 
 ### Alternative 3: Keep eu_einvoice
 
-**Rejected because**: the image built on this one moves to haflinger_saddle (ADR-004: the app set follows what Interlusion runs).
+**Rejected because**: the image built on this one moves to haflinger_saddle (ADR-004: the app set follows what Interlusion runs). It wouldn't avoid the question either: eu_einvoice brings saxonche too, and loads it in ERPNext's process.
 
 ### Alternative 4: A commercial Saxon licence
 
@@ -46,13 +48,13 @@ The saxonche wheel holds no licence files or notices, although it contains, besi
 ### Positive
 
 - The image has outgoing and incoming XRechnung and ZUGFeRD with the official rules.
-- Whoever receives the image gets the notices of what saxonche contains.
+- Whoever receives the image gets the notices of what saxonche contains, which the tags with eu_einvoice lack.
+- ERPNext's processes no longer load saxonche.
 
 ### Negative
 
 - Publishing rests on an unconfirmed reading of the GPL.
 - A new saxonche version fails the smoke test until its components are checked and the notices updated.
-- The image grows by saxonche's native library (about 110 MB).
 
 ## Reconsideration Triggers
 
