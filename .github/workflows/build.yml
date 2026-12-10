@@ -148,11 +148,12 @@ jobs:
       PUSH: ${{ needs.check.outputs.push }}
       PUBLISHED: ${{ needs.check.outputs.published }}
     steps:
-      # Two commits: the upgrade site test starts from the first parent's tag.
+      # The full history: the upgrade site test starts from the last published
+      # tag before this change (scripts/prev-tag.sh).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
 
       # The bench needs about 20 GB. Runners have had from 15 to over 90 GB
       # free; only below 40 GB do toolchains this job never uses go first
@@ -201,13 +202,13 @@ jobs:
           grep '^FAIL' broken.log
           docker image rm zoo-broken
 
-      # A site on the image as a user runs it: moved from the tag before this
-      # change (scripts/prev-tag.sh), then created afresh (scripts/site-test.sh).
+      # A site on the image as a user runs it: moved from the last tag before
+      # this change, then created afresh (scripts/site-test.sh).
       - name: Site test, upgrade
         run: |
           prev=$(scripts/prev-tag.sh "${REF##*:}")
           if [ -z "$prev" ]; then
-            echo "No other main tag to upgrade from."
+            echo "No earlier main tag to upgrade from."
             exit 0
           fi
           scripts/site-test.sh "$REF" --from "$IMAGE:$prev"
