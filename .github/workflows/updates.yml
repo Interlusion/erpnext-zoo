@@ -9,7 +9,7 @@ name: Upstream updates
 # Actions may not create pull requests, the issue links one to open by hand.
 # The run fails only when an update is due or a lookup failed, so GitHub's
 # failed-run email means "act now" (policy in scripts/check-updates.sh and
-# README, "Updates").
+# docs/guides/maintaining.md, "Updates").
 
 on:
   schedule:
@@ -97,7 +97,7 @@ jobs:
           git -c http.extraheader="AUTHORIZATION: basic $auth" push --force --quiet origin "HEAD:refs/heads/$BRANCH"
           { echo "Opened by the weekly update check (\`scripts/check-updates.sh --write\`)."
             echo; cat report.md
-            echo; echo "Check the apps' release notes and frappe_docker's recipe (README, \"Updates\") before merging."
+            echo; echo "Check the apps' release notes and frappe_docker's recipe (docs/guides/maintaining.md, \"Updates\") before merging."
           } > body.md
           gh workflow run build.yml --ref "$BRANCH"
           pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
