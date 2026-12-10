@@ -2,7 +2,8 @@
 # The image's inputs: apps.json, the settings in build.env, the Containerfile
 # and scripts/build.sh (the build's arguments and platform), both without
 # comments and blank lines but with the Containerfile's parser directives
-# (# syntax=, # check=, # escape=), and resources/. Prints their sha256, or
+# (# syntax=, # check=, # escape=), resources/ and LICENSES/saxonche/ (the
+# files the Containerfile copies, .dockerignore). Prints their sha256, or
 # with --tag the image tag <ERPNext version>-<first 16 characters of it>.
 # Same inputs, same tag: a tag is built once and never overwritten.
 # Usage: scripts/bench-hash.sh [--tag]
@@ -23,7 +24,7 @@ hash=$({
   code Containerfile
   echo scripts/build.sh
   code scripts/build.sh
-  find resources -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+  find resources LICENSES/saxonche -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
 } | sha256sum | cut -d' ' -f1)
 
 if [[ "${1:-}" == --tag ]]; then

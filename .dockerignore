@@ -1,5 +1,8 @@
-# The build only needs the Containerfile and resources/; apps.json is passed
-# as a build secret, build.env as build args.
+# The build only needs the Containerfile, resources/ and the notices it
+# copies (LICENSES/saxonche/); apps.json is passed as a build secret,
+# build.env as build args. Every file here is an input of the tag
+# (scripts/bench-hash.sh).
 *
 !Containerfile
 !resources/
+!LICENSES/saxonche/

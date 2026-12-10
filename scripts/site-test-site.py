@@ -1,5 +1,7 @@
 """Runs in the backend container of the site test (scripts/site-test.sh),
 against a running stack. Prints one line per check and exits 1 if any failed.
+Env: ADDED, the apps a move to this image installed on the site afterwards
+(space-separated), which install-app put after the others.
 Usage: env/bin/python site-test-site.py <site>"""
 
 import json
@@ -121,9 +123,21 @@ import frappe  # noqa: E402
 frappe.init(site=SITE, sites_path=".")
 frappe.connect()
 
+# In the order of sites/apps.txt; apps a move installed later come last, in
+# that order too.
 apps = (BENCH / "sites/apps.txt").read_text().split()
+added = os.environ.get("ADDED", "").split()
+expected = [a for a in apps if a not in added] + [a for a in apps if a in added]
 installed = frappe.get_installed_apps()
-check(installed == apps, f"installed apps {' '.join(installed)} (sites/apps.txt: {' '.join(apps)})")
+check(installed == expected, f"installed apps {' '.join(installed)} (expected: {' '.join(expected)})")
+
+# A custom field linking to a DocType that is gone (left by an app's
+# uninstall) blocks every change of its form, other apps' installs included.
+doctypes = set(frappe.get_all("DocType", pluck="name", limit_page_length=0)) | {"[Select]", "Loading..."}
+links = frappe.get_all("Custom Field", filters={"fieldtype": ["in", ["Link", "Table", "Table MultiSelect"]]},
+	fields=["name", "options"], limit_page_length=0)
+dangling = sorted(f.name for f in links if f.options not in doctypes)
+check(not dangling, f"custom fields link to existing DocTypes ({len(links)} checked)" + (f": not {', '.join(dangling)}" if dangling else ""))
 
 # The icons the desk loads and the logos of the apps screen, from the paths
 # the apps' hooks name.

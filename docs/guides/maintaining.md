@@ -30,7 +30,7 @@ When something is due, the same run opens or refreshes one pull request from the
 
 An ERPNext bump takes the Frappe release its official image `frappe/erpnext:<version>` was built with (the build argument `FRAPPE_BRANCH` in that image's provenance), sets `FRAPPE_BRANCH`, `BASE_TAG` and `BUILD_TAG` to it and `BENCH_BUILD` to 1, and writes the base images' digests (`make pin-bases`). Before merging:
 
-1. Check each app's release notes, and that every app has a release that supports the new ERPNext.
+1. Check each app's release notes, and that every app has a release that supports the new ERPNext. An app on 0.x is bumped to a new minor as well, which may break.
 2. If the issue lists a newer frappe_docker, compare its `images/layered/Containerfile` and `resources/core/` with the release named in the `Containerfile` header: take over what changed, re-vendor `resources/`, and name the new release in the header. The bump doesn't do this.
 
 ## 3. Rebuild without a pin change

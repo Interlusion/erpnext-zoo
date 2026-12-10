@@ -58,7 +58,7 @@ versions() {
   env=$(git show "$1:build.env")
   val() { sed -n "s/^$1=//p" <<<"$env"; }
   printf 'frappe\t%s\n' "$(val FRAPPE_BRANCH)"
-  git show "$1:apps.json" | jq -r '.[] | [(.url | rtrimstr("/") | rtrimstr(".git") | split("/") | last), .branch] | @tsv'
+  git show "$1:apps.json" | jq -r '.[] | [(.url | rtrimstr("/") | rtrimstr(".git") | split("/") | last | gsub("-"; "_")), .branch] | @tsv'
   printf 'frappe/base\t%s\n' "$(val BASE_TAG)"
   printf 'frappe/build\t%s\n' "$(val BUILD_TAG)"
   printf 'frappe_docker\t%s\n' "$(git show "$1:Containerfile" | sed -n 's/^# Based on frappe_docker \(v[^ ]*\) .*/\1/p')"

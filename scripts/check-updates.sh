@@ -4,7 +4,9 @@
 # `git ls-remote`, image tags and dates from Docker Hub.
 #
 # Policy (docs/guides/maintaining.md, "Updates"):
-#   - an ALYF app with a newer release is due: they release rarely;
+#   - an app other than ERPNext with a newer release is due: they release
+#     rarely. For an app on 0.x (its own version line), "the major" is v0,
+#     so a new minor, which may break, is due too: read its notes in the PR;
 #   - ERPNext releases almost weekly; it is due only when the pinned release is
 #     older than MAX_ERPNEXT_AGE_DAYS (default 30) and a newer one exists;
 #   - Frappe, the base images and frappe_docker (the release the Containerfile
@@ -103,7 +105,7 @@ row() { # name pinned latest kind(app|erpnext|info) [age-days] [url]
 
 row frappe "$FRAPPE_BRANCH" "$(latest_git https://github.com/frappe/frappe "$(major "$FRAPPE_BRANCH")" || true)" info
 while IFS=$'\t' read -r url branch; do
-  name=${url%/}; name=${name%.git}; name=${name##*/}
+  name=${url%/}; name=${name%.git}; name=${name##*/}; name=${name//-/_}
   if [[ "$branch" =~ ^[0-9a-f]{40}$ ]]; then
     out+=("| $name | ${branch:0:12} (commit) | - | check by hand |")
     continue
@@ -175,7 +177,7 @@ if [[ $write_mode -eq 1 && (${#bumps[@]} -gt 0 || $repin -eq 1) ]]; then
   echo "Bumped:"
   for bump in "${bumps[@]}"; do
     IFS=$'\t' read -r url latest <<<"$bump"
-    name=${url%/}; name=${name%.git}; name=${name##*/}
+    name=${url%/}; name=${name%.git}; name=${name##*/}; name=${name//-/_}
     old=$(jq -r --arg u "$url" '.[] | select(.url == $u) | .branch' apps.json)
     if [[ "$name" == erpnext ]]; then
       if ! frappe=$(frappe_of_erpnext "$latest"); then

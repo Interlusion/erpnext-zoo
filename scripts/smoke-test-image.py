@@ -4,11 +4,14 @@ first, then the apps.json apps in their order). An app's name can differ from
 its repository's; the build wrote the names to sites/apps.txt in this order."""
 
 import importlib
+import importlib.util
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
+import tempfile
 from importlib.metadata import PackageNotFoundError, requires, version
 from pathlib import Path
 
@@ -41,6 +44,25 @@ for app, (repo, pin) in zip(installed, PINS):
 		check(have == pin[1:], f"{label} {have} matches pin {pin}")
 	else:
 		print(f"info  {label} {have} (commit pin {pin[:12]})")
+
+# ADR-006: saxonche runs only in Haflinger's worker process, never in the
+# process that imports the apps and Haflinger; and the image carries the
+# notices compiled for the saxonche it holds.
+try:
+	importlib.import_module("haflinger")
+	check("saxonche" not in sys.modules, "importing the apps and Haflinger leaves saxonche unloaded")
+except Exception as e:
+	check(False, f"import haflinger: {e!r}")
+notices = Path("/usr/local/share/licenses/saxonche")
+compiled = re.search(r"^Compiled for: saxonche (\S+)$", (notices / "README.md").read_text(), re.M) if (notices / "README.md").is_file() else None
+try:
+	saxonche = version("saxonche")
+except PackageNotFoundError:
+	saxonche = None
+check(
+	compiled is not None and saxonche == compiled.group(1) and (notices / "saxon/LICENSE.txt").is_file(),
+	f"saxonche {saxonche}: notices in {notices}, compiled for {compiled.group(1) if compiled else 'none found'}",
+)
 
 # Requirements: Frappe's own pins hold (ADR-002: an app's range must not move
 # a shared package), and so does every other installed package's (what
@@ -110,22 +132,38 @@ try:
 except Exception as e:
 	check(False, f"{chromium}: {e!r}")
 
-# PDF/A-3 conversion the way eu_einvoice does it: srgb.icc from Ghostscript's
-# iccprofiles directory (found via `gs -h`), PDFA_def.ps, pdfwrite.
-try:
-	gs_help = subprocess.run(["gs", "-h"], capture_output=True, text=True, check=True).stdout
-	m = re.search(r"Search path:([\s\S]+) (\/.+\/lib) ([\s\S]+)Ghostscript", gs_help, re.DOTALL)
-	icc_dir = os.path.join(m.group(2).strip()[:-4], "iccprofiles") if m else ""
-	check(os.path.isfile(os.path.join(icc_dir, "srgb.icc")), f"srgb.icc in Ghostscript's iccprofiles ({icc_dir or 'not found'})")
-	pdf = subprocess.run(["gs", "-q", "-sDEVICE=pdfwrite", "-o", "-", "-c", "showpage"], capture_output=True, check=True).stdout
-	pdfa = subprocess.run(
-		["gs", "-q", "-sstdout=%stderr", "-dPDFA=3", "-dBATCH", "-dNOPAUSE", "-dPDFACompatibilityPolicy=2",
-		 "-sColorConversionStrategy=RGB", "--permit-file-read=srgb.icc", "-sDEVICE=pdfwrite",
-		 "-sOutputFile=-", "PDFA_def.ps", "-"],
-		cwd=icc_dir or None, input=pdf, capture_output=True, check=True).stdout
-	check(b"pdfaid" in pdfa, f"PDF/A-3 conversion ({len(pdfa)} bytes, pdfaid marker)")
-except Exception as e:
-	check(False, f"PDF/A-3 conversion: {e!r}")
+# PDF/A-3 conversion as haflinger_saddle does it for its ZUGFeRD PDF
+# (haflinger_saddle/zugferd.py): Ghostscript from PATH, in a folder with the
+# print and the app's own pdfa/pdfa.ps and pdfa/sRGB2014.icc, SAFER, allowed
+# to read only the profile. The result is read with pypdf (Frappe's), not
+# searched as bytes: the catalog may sit in a compressed object stream.
+spec = importlib.util.find_spec("haflinger_saddle")
+pdfa_files = Path(spec.origin).parent / "pdfa" if spec and spec.origin else None
+if pdfa_files is None or not all((pdfa_files / f).is_file() for f in ("pdfa.ps", "sRGB2014.icc")):
+	check(False, f"haflinger_saddle's pdfa.ps and sRGB2014.icc ({pdfa_files or 'app not found'}): PDF/A-3 conversion not checked")
+else:
+	try:
+		from pypdf import PdfReader
+
+		pdf = subprocess.run(["gs", "-q", "-sDEVICE=pdfwrite", "-o", "-", "-c", "showpage"], capture_output=True, check=True).stdout
+		with tempfile.TemporaryDirectory() as folder:
+			work = Path(folder)
+			(work / "printed.pdf").write_bytes(pdf)
+			for name in ("pdfa.ps", "sRGB2014.icc"):
+				shutil.copyfile(pdfa_files / name, work / name)
+			subprocess.run(
+				["gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dPDFA=3", "-dPDFACompatibilityPolicy=2",
+				 "-sColorConversionStrategy=RGB", "-sDEVICE=pdfwrite", "--permit-file-read=sRGB2014.icc",
+				 "-sOutputFile=pdfa.pdf", "pdfa.ps", "printed.pdf"],
+				cwd=work, capture_output=True, check=True)
+			root = PdfReader(work / "pdfa.pdf").trailer["/Root"]
+			xmp = root["/Metadata"].get_object().get_data() if "/Metadata" in root else b""
+			intents = root.get("/OutputIntents") or []
+		part = re.search(rb"pdfaid:part(?:=['\"]|>)(\d)", xmp)
+		check(part is not None and part.group(1) == b"3" and len(intents) > 0,
+			f"PDF/A-3 conversion (pdfaid:part {part.group(1).decode() if part else 'missing'}, {len(intents)} output intent(s))")
+	except Exception as e:
+		check(False, f"PDF/A-3 conversion: {e!r}")
 
 print(f"\n{len(failures)} check(s) failed" if failures else "\nall checks passed")
 raise SystemExit(1 if failures else 0)
