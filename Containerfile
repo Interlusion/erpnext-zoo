@@ -33,6 +33,11 @@
 #     bundle of a published Studio app (Publish logs a build error; migrate
 #     passes). To use Studio, skip -path "*/studio/frontend/node_modules"
 #     below and in the smoke test's check (about 360 MB);
+#   - removes esbuild with its plugin for Vue, typescript and lucide-static
+#     from Frappe's own node_modules, about 140 MB: only `bench build` and
+#     Frappe's script for its icons use them, and the old Go inside esbuild
+#     made up half of the fixable high and critical vulnerabilities
+#     (2026-12-10). `bench build` therefore doesn't run in this image;
 #   - moves sites/assets to assets/ in the builder (upstream copies it in
 #     the final stage, which stores the assets twice);
 #   - installs Debian's pending updates on top of frappe/base (ADR-003),
@@ -86,6 +91,9 @@ pathlib.Path("sites/apps.txt").write_text("\n".join(clones[u] for u in urls) + "
     find "$app" -path "${app}node_modules" -prune -o \
       -type d -name node_modules -prune -exec rm -rf {} + ; \
   done && \
+  (cd apps/frappe/node_modules && \
+    rm -rf esbuild esbuild-* @esbuild typescript lucide-static && \
+    find .bin -xtype l -delete) && \
   mv sites/assets assets && \
   chmod -R g=u /home/frappe/frappe-bench
 
