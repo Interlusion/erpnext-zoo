@@ -131,6 +131,14 @@ expected = [a for a in apps if a not in added] + [a for a in apps if a in added]
 installed = frappe.get_installed_apps()
 check(installed == expected, f"installed apps {' '.join(installed)} (expected: {' '.join(expected)})")
 
+# A custom field linking to a DocType that is gone (left by an app's
+# uninstall) blocks every change of its form, other apps' installs included.
+doctypes = set(frappe.get_all("DocType", pluck="name", limit_page_length=0)) | {"[Select]", "Loading..."}
+links = frappe.get_all("Custom Field", filters={"fieldtype": ["in", ["Link", "Table", "Table MultiSelect"]]},
+	fields=["name", "options"], limit_page_length=0)
+dangling = sorted(f.name for f in links if f.options not in doctypes)
+check(not dangling, f"custom fields link to existing DocTypes ({len(links)} checked)" + (f": not {', '.join(dangling)}" if dangling else ""))
+
 # The icons the desk loads and the logos of the apps screen, from the paths
 # the apps' hooks name.
 images = list(frappe.get_hooks("app_include_icons"))

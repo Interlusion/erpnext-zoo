@@ -30,6 +30,14 @@ compose() { docker compose -p zoo-site-test -f scripts/site-test.compose.yaml "$
 in_backend() { compose run --rm -T backend "$@"; }
 apps_of() { docker run --rm --entrypoint cat "$1" sites/apps.txt; }
 step() { echo "== $*"; }
+# Custom fields an app's uninstall leaves behind although they link to its
+# DocTypes: named here and in the guide ("Move to a new tag"), not looked up,
+# so one nobody has documented still fails the test.
+left_behind() {
+  case "$1" in
+    eu_einvoice) echo "Purchase Invoice-e_invoice_import" ;;
+  esac
+}
 
 finish() {
   local rc=$?
@@ -70,6 +78,10 @@ if [[ -n "$from" ]]; then
     if grep -qxF "$app" <<<"$dropped"; then
       step "Uninstall $app (dropped in $image)"
       in_backend bench --site "$site" uninstall-app "$app" --yes --no-backup
+      while read -r field; do
+        [[ -z "$field" ]] || in_backend bench --site "$site" execute frappe.delete_doc \
+          --args "[\"Custom Field\", \"$field\"]" </dev/null
+      done < <(left_behind "$app")
     fi
   done
   step "Move to $image"
