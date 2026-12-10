@@ -2,7 +2,7 @@
 
 | Meta | Value |
 |:-----|:------|
-| **Status** | Draft |
+| **Status** | Accepted |
 | **Version** | 0.1 |
 | **Date** | 2026-12-09 |
 | **Code** | ZOO |
