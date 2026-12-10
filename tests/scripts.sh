@@ -45,6 +45,15 @@ edit() { # <file> <sed expression>
   sed -i -e "$2" "$1"
 }
 
+# The cases edit an app's pin; they take one from apps.json, so a bump of the
+# pins never breaks them: the first app after ERPNext on a vX.Y.Z tag.
+read -r app app_url pin < <(jq -r '[.[1:][] | select(.branch | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))][0]
+  | [(.url | sub("/+$"; "") | sub("\\.git$"; "") | split("/") | last), .url, .branch] | @tsv' "$root/apps.json")
+[[ -n "$pin" ]] || { echo "FAIL  apps.json has no app after ERPNext on a vX.Y.Z tag"; exit 1; }
+pin_re=${pin//./\\.}                                     # for sed
+pin_next=$(awk -F. -v OFS=. '{ $3 = $3 + 1; print }' <<<"$pin") # v16.3.0 -> v16.3.1
+pin_major=${pin%%.*}                                       # v16
+
 # --- stubs --------------------------------------------------------------
 mkdir -p "$work/bin"
 export PATH="$work/bin:$PATH" STUB="$work/stub"
@@ -94,7 +103,10 @@ case "$url" in
     jq -nc --arg r "$(cat "$STUB/rev-$t")" '{config: {Labels: {"org.opencontainers.image.revision": $r}}}' ;;
   *hub.docker.com*/erpnext/tags/*) cat "$STUB/hub-erpnext" ;;
   *hub.docker.com*/repositories/base/tags/v* | *hub.docker.com*/repositories/build/tags/v*)
-    printf '{"digest": "sha256:%s"}\n' "$(printf '%s' "$url" | sha256sum | cut -d' ' -f1)" ;;
+    # $STUB/hub-<image>-<tag> holds a digest; else one made from the URL.
+    image=${url%/tags/*}; image=${image##*/}
+    if [[ -f "$STUB/hub-$image-${url##*/}" ]]; then printf '{"digest": "%s"}\n' "$(cat "$STUB/hub-$image-${url##*/}")"
+    else printf '{"digest": "sha256:%s"}\n' "$(printf '%s' "$url" | sha256sum | cut -d' ' -f1)"; fi ;;
   *hub.docker.com*/tags\?*) jq -nc '{results: [{name: "v16.65.0"}], next: null}' ;;
   *) echo "curl stub: no answer for $url" >&2; exit 22 ;;
 esac
@@ -133,7 +145,7 @@ tag_moves() { # <yes|no> <description> <file> <sed expression>
     ok "tag $([[ $1 == yes ]] && echo changes || echo stays): $2"
   else bad "tag $([[ $1 == yes ]] && echo "doesn't change" || echo changes): $2"; fi
 }
-tag_moves yes "an app pin" apps.json 's/"v16\.3\.0"/"v16.3.1"/'
+tag_moves yes "an app pin" apps.json "s/\"$pin_re\"/\"$pin_next\"/"
 tag_moves yes "a build.env setting" build.env 's/^BENCH_BUILD=.*/BENCH_BUILD=9/'
 tag_moves yes "a Containerfile line" Containerfile 's/^USER frappe$/USER  frappe/'
 tag_moves yes "a Containerfile parser directive" Containerfile '1s/dockerfile:1/dockerfile:1.12/'
@@ -158,15 +170,16 @@ pins() { # <exit code> <description> <file> <sed expression> [expected message]
   cp "$work/saved" "$3"
 }
 expect 0 "the checkout passes" scripts/check-pins.sh
-pins 1 "an app on a branch" apps.json '0,/"v16\.3\.0"/s//"main"/' "pinned to 'main'"
-pins 1 "a short commit pin" apps.json '0,/"v16\.3\.0"/s//"abc1234"/' "abc1234"
+pins 1 "an app on a branch" apps.json "0,/\"$pin_re\"/s//\"main\"/" "pinned to 'main'"
+pins 1 "a short commit pin" apps.json "0,/\"$pin_re\"/s//\"abc1234\"/" "abc1234"
 pins 1 "ERPNext on a commit" apps.json '0,/"v16\.[0-9]*\.[0-9]*"/s//"0123456789012345678901234567890123456789"/' "erpnext must be pinned"
 pins 1 "ERPNext not first" apps.json '0,/frappe\/erpnext/s//frappe\/erpnext_x/' "first apps.json entry"
-pins 1 "an app twice, differing in case" apps.json 's|https://github.com/alyf-de/banking"|https://github.com/ALYF-de/Banking"},{"url": "https://github.com/alyf-de/banking", "branch": "v16.8.0"|' "more than once"
+pins 1 "an app twice, differing in case" apps.json "s|\"$app_url\"|\"${app_url^^}\"},{\"url\": \"$app_url\", \"branch\": \"$pin\"|" "more than once"
 pins 1 "Frappe not an exact tag" build.env 's/^FRAPPE_BRANCH=.*/FRAPPE_BRANCH=version-16/' "FRAPPE_BRANCH"
 pins 1 "a base image without a digest" build.env 's/^BASE_DIGEST=.*/BASE_DIGEST=v16/' "BASE_DIGEST"
 pins 1 "Frappe and ERPNext of different majors" build.env 's/^FRAPPE_BRANCH=.*/FRAPPE_BRANCH=v15.90.0/' "different major"
-pins 1 "a README version that differs" README.md 's/| `v16\.3\.0` |/| `v16x3.0` |/' "lacks erpnext_germany"
+pins 1 "an app of another major than Frappe" apps.json "s/\"$pin_re\"/\"v1.0.0\"/" "$app v1.0.0 is not of Frappe's major"
+pins 1 "a README version that differs" README.md "/\\[$app\\]/s/| \`$pin_re\` |/| \`${pin}x\` |/" "lacks $app"
 pins 1 "an app missing from the README" README.md '/\[simple_subscription\]/d' "simple_subscription"
 jq '. + [{"url": "https://github.com/alyf-de/erpnext_pdf-on-submit", "branch": "0123456789abcdef0123456789abcdef01234567"}]' apps.json > "$work/a" && cp "$work/a" apps.json
 edit README.md '/\[simple_subscription\]/a | [erpnext_pdf-on-submit](https://github.com/alyf-de/erpnext_pdf-on-submit) | `0123456789abcdef0123456789abcdef01234567` | GPL-3.0 | PDF |'
@@ -205,7 +218,7 @@ fresh
 old=$(scripts/bench-hash.sh --tag)
 git rev-parse HEAD > "$STUB/rev-$old"
 git tag "$old"
-edit apps.json 's/"v16\.3\.0"/"v16.3.1"/'
+edit apps.json "s/\"$pin_re\"/\"$pin_next\"/"
 edit build.env 's/^BENCH_BUILD=.*/BENCH_BUILD=2/'
 commit bump
 new=$(scripts/bench-hash.sh --tag)
@@ -214,7 +227,7 @@ printf '%s\n' "$old" "$new" "pr-$new" "sha256-abc" > "$STUB/tags"
 expect 0 "notes for a new tag" scripts/release.sh "$new" --dry-run
 has "  the image with its digest" "erpnext-zoo:$new@sha256:$new"
 has "  the previous release" "### Versions since $old"
-has "  the changed app pin" '| erpnext_germany | `v16.3.0` | `v16.3.1` |'
+has "  the changed app pin" "| $app | \`$pin\` | \`$pin_next\` |"
 has "  the changed BENCH_BUILD" '| BENCH_BUILD | `1` | `2` |'
 lacks "  no unchanged pin" "| erpnext |"
 has "  the attestation check" "--repo Interlusion/erpnext-zoo --source-ref refs/heads/main"
@@ -223,6 +236,27 @@ expect 0 "--all covers the main tags only" scripts/release.sh --all --dry-run
 echo "0000000000000000000000000000000000000000" > "$STUB/rev-$new"
 expect 1 "an image built from a commit outside the history" scripts/release.sh "$new" --dry-run
 expect 2 "a pr- tag gets no release" scripts/release.sh "pr-$new" --dry-run
+
+# --- prev-tag.sh: REQ-001-PRS-F013 --------------------------------------
+echo "== prev-tag.sh (REQ-001-PRS-F013)"
+fresh
+old=$(scripts/bench-hash.sh --tag)
+edit build.env 's/^BENCH_BUILD=.*/BENCH_BUILD=2/'
+commit bump
+new=$(scripts/bench-hash.sh --tag)
+decoy="${old%-*}-ffffffffffffffff" # same ERPNext version, sorts last
+printf '%s\n' "$old" "$new" "$decoy" "pr-$new" > "$STUB/tags"
+expect 0 "the first parent's tag, published" scripts/prev-tag.sh "pr-$new"
+[[ "$out" == "$old" ]] && ok "  is $old, not the last by version" || bad "  got '$out', wanted $old"
+printf '%s\n' "$new" "$decoy" > "$STUB/tags"
+expect 0 "the first parent's tag unpublished" scripts/prev-tag.sh "$new"
+[[ "$out" == "$decoy" ]] && ok "  falls back to the newest other main tag" || bad "  got '$out', wanted $decoy"
+printf '%s\n' "$new" "pr-$new" > "$STUB/tags"
+expect 0 "no other main tag" scripts/prev-tag.sh "$new"
+[[ -z "$out" ]] && ok "  prints nothing" || bad "  printed '$out'"
+touch "$STUB/curl-fail"
+expect 2 "a failed registry lookup fails" scripts/prev-tag.sh "$new"
+rm -f "$STUB/curl-fail"
 
 # --- delete-pr-images.sh: REQ-001-PRS-F011 ------------------------------
 echo "== delete-pr-images.sh (REQ-001-PRS-F011)"
@@ -257,18 +291,21 @@ fresh
 current() { # every remote at the pins of the checkout
   rm -f "$STUB"/remote-*
   jq -r '.[] | [(.url | sub("/+$"; "") | sub("\\.git$"; "") | split("/") | last), .branch] | @tsv' apps.json |
-    while IFS=$'\t' read -r name pin; do echo "$pin" > "$STUB/remote-$name"; done
+    while IFS=$'\t' read -r repo tag; do echo "$tag" > "$STUB/remote-$repo"; done
   sed -n 's/^FRAPPE_BRANCH=//p' build.env > "$STUB/remote-frappe"
   sed -n 's/^# Based on frappe_docker \(v[^ ]*\) .*/\1/p' Containerfile > "$STUB/remote-frappe_docker"
+  rm -f "$STUB"/hub-base-* "$STUB"/hub-build-*
+  sed -n 's/^BASE_DIGEST=//p' build.env > "$STUB/hub-base-$(sed -n 's/^BASE_TAG=//p' build.env)"
+  sed -n 's/^BUILD_DIGEST=//p' build.env > "$STUB/hub-build-$(sed -n 's/^BUILD_TAG=//p' build.env)"
 }
 pushed() { jq -nc --arg d "$(date -u -d "$1 days ago" +%Y-%m-%dT%H:%M:%SZ)" '{tag_last_pushed: $d}' > "$STUB/hub-erpnext"; }
 erpnext=$(jq -r '.[0].branch' apps.json)
 newer=$(awk -F. '{ printf "%s.%s.%d", $1, $2, $3 + 1 }' <<<"$erpnext")
 current; pushed 3
 expect 0 "everything current" scripts/check-updates.sh --fail
-echo v16.99.0 >> "$STUB/remote-banking"
+echo "$pin_major.99.0" >> "$STUB/remote-$app"
 expect 1 "an app with a newer release is due" scripts/check-updates.sh --fail
-has "  marks it due" "| banking | v16.8.0 | v16.99.0 | update (due) |"
+has "  marks it due" "| $app | $pin | $pin_major.99.0 | update (due) |"
 current; echo "$newer" >> "$STUB/remote-erpnext"; pushed 3
 expect 0 "a newer ERPNext with a young pin is listed, not due" scripts/check-updates.sh --fail
 has "  lists it" "update (pin is 3 days old)"
@@ -277,15 +314,20 @@ expect 1 "a newer ERPNext with a pin older than 30 days is due" scripts/check-up
 touch "$STUB/remote-fail"
 expect 2 "a failed lookup fails" scripts/check-updates.sh --fail
 rm -f "$STUB/remote-fail"
+current; pushed 3
+base_tag=$(sed -n 's/^BASE_TAG=//p' build.env)
+echo "sha256:$(printf %064d 1)" > "$STUB/hub-base-$base_tag"
+expect 1 "a re-pushed frappe/base is due" scripts/check-updates.sh --fail
+has "  says so" "| update (due: re-pushed) |"
 
 echo "== check-updates.sh --write"
 git reset -q --hard
-current; echo "$newer" >> "$STUB/remote-erpnext"; echo v16.99.0 >> "$STUB/remote-banking"; pushed 45
+current; echo "$newer" >> "$STUB/remote-erpnext"; echo "$pin_major.99.0" >> "$STUB/remote-$app"; pushed 45
 echo v16.70.0 > "$STUB/frappe-of-erpnext"
 expect 1 "due bumps are written" scripts/check-updates.sh --fail --write
 has "  says what it bumped" "- erpnext $erpnext → $newer"
 [[ $(jq -r '.[0].branch' apps.json) == "$newer" ]] && ok "  apps.json: erpnext $newer" || bad "  apps.json erpnext: $(jq -r '.[0].branch' apps.json)"
-[[ $(jq -r '.[] | select(.url | endswith("/banking")) | .branch' apps.json) == v16.99.0 ]] && ok "  apps.json: banking v16.99.0" || bad "  apps.json banking"
+[[ $(jq -r --arg u "$app_url" '.[] | select(.url == $u) | .branch' apps.json) == "$pin_major.99.0" ]] && ok "  apps.json: $app $pin_major.99.0" || bad "  apps.json $app"
 grep -qx 'FRAPPE_BRANCH=v16.70.0' build.env && grep -qx 'BASE_TAG=v16.70.0' build.env && grep -qx 'BUILD_TAG=v16.70.0' build.env &&
   grep -qx 'BENCH_BUILD=1' build.env && ok "  build.env: Frappe from the provenance, base images, BENCH_BUILD 1" || bad "  build.env: $(grep -E '^(FRAPPE|BASE|BUILD|BENCH)' build.env | tr '\n' ' ')"
 old_digest=$(git show HEAD:build.env | sed -n 's/^BASE_DIGEST=//p')
@@ -296,6 +338,13 @@ expect 1 "ERPNext without a known Frappe pair" scripts/check-updates.sh --fail -
 has "  stays and says why" "erpnext stays at $erpnext"
 [[ $(jq -r '.[0].branch' apps.json) == "$erpnext" ]] && ok "  apps.json: erpnext unchanged" || bad "  apps.json erpnext changed"
 expect 0 "  the other bumps still pass check-pins" scripts/check-pins.sh
+git reset -q --hard; current; pushed 3
+echo "sha256:$(printf %064d 1)" > "$STUB/hub-base-$base_tag"
+expect 1 "a re-pushed frappe/base is written" scripts/check-updates.sh --fail --write
+grep -qx "BASE_DIGEST=sha256:$(printf %064d 1)" build.env && grep -qx "BASE_TAG=$base_tag" build.env &&
+  ok "  build.env: the new digest, the same tag" || bad "  build.env: $(grep -E '^BASE_' build.env | tr '\n' ' ')"
+has "  says what it bumped" "new digests (re-pushed)"
+expect 0 "  the result passes check-pins" scripts/check-pins.sh
 git reset -q --hard; current; pushed 3
 expect 0 "nothing due writes nothing" scripts/check-updates.sh --fail --write
 git diff --quiet && ok "  no change" || bad "  changed: $(git diff --stat)"

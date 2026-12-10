@@ -5,7 +5,8 @@ name: Upstream updates
 # and keeps one open issue "Upstream updates available" with the table
 # (closed when everything is current). When an update is due, it also opens
 # or refreshes one pull request from the branch update/pins with the due
-# bumps (scripts/check-updates.sh --write) and starts Build on it.
+# bumps (scripts/check-updates.sh --write) and starts Build on it; where
+# Actions may not create pull requests, the issue links one to open by hand.
 # The run fails only when an update is due or a lookup failed, so GitHub's
 # failed-run email means "act now" (policy in scripts/check-updates.sh and
 # README, "Updates").
@@ -77,12 +78,17 @@ jobs:
           fi
           scripts/check-pins.sh
           bot="41898282+github-actions[bot]@users.noreply.github.com"
-          if git rev-parse --verify --quiet "origin/$BRANCH" >/dev/null &&
-            grep -qvxF "$bot" <<<"$(git log --format=%ae "origin/main..origin/$BRANCH")"; then
-            echo "::warning::$BRANCH has commits by others; not overwriting it."
+          # Once merged, the branch has no commit of its own left: free to reuse.
+          others=""
+          if git rev-parse --verify --quiet "origin/$BRANCH" >/dev/null; then
+            others=$(git log --format=%ae "origin/main..origin/$BRANCH" | grep -vxF "$bot" || true)
+          fi
+          if [ -n "$others" ]; then
+            echo "::warning::$BRANCH has commits by others ($(sort -u <<<"$others" | paste -sd, -)); not overwriting it."
             exit 0
           fi
           subject="feat(image): $(sed -n 's/^- \([^ ]*\) [^ ]* → \([^ ,]*\).*/\1 \2/p' report.md | paste -sd, - | sed 's/,/, /g')"
+          [ "$subject" != "feat(image): " ] || subject="feat(image): frappe/base and frappe/build re-pushed"
           git switch --quiet -C "$BRANCH"
           git add apps.json build.env README.md
           git -c user.name="github-actions[bot]" -c user.email="$bot" commit --quiet \
@@ -93,13 +99,21 @@ jobs:
             echo; cat report.md
             echo; echo "Check the apps' release notes and frappe_docker's recipe (README, \"Updates\") before merging."
           } > body.md
+          gh workflow run build.yml --ref "$BRANCH"
           pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
           if [ -n "$pr" ]; then
             gh pr edit "$pr" --title "$subject" --body-file body.md
-          else
-            gh pr create --base main --head "$BRANCH" --title "$subject" --body-file body.md
+          elif ! gh pr create --base main --head "$BRANCH" --title "$subject" --body-file body.md; then
+            # Where the organisation doesn't let Actions create pull requests,
+            # the issue links the bump; the run fails anyway (an update is due).
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1"
+            echo "::warning::Could not open the pull request; open it by hand: $url"
+            number=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+            if [ -n "$number" ]; then
+              { cat report.md; echo; echo "**The bump is on \`$BRANCH\`**, built and tested by Build: [open the pull request]($url)."; } > issue.md
+              gh issue edit "$number" --body-file issue.md
+            fi
           fi
-          gh workflow run build.yml --ref "$BRANCH"
 
       - name: Result
         env:

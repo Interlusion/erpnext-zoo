@@ -9,14 +9,17 @@
 #     older than MAX_ERPNEXT_AGE_DAYS (default 30) and a newer one exists;
 #   - Frappe, the base images and frappe_docker (the release the Containerfile
 #     and resources/ follow, named in the Containerfile header) follow ERPNext
-#     and are listed for information.
+#     and are listed for information;
+#   - a base image whose tag now has another digest than the pinned one is
+#     due: frappe_docker rebuilt it (Debian or Python fixes, say).
 # With --fail: exit 2 if any lookup failed, else 1 if anything is due, else 0.
 # With --write: applies what is due to apps.json, build.env and README's
 # table: each due app to its latest release; a due ERPNext with the Frappe
 # release its official image was built with (build-arg FRAPPE_BRANCH in the
 # provenance of frappe/erpnext:<version>), BASE_TAG and BUILD_TAG set to it
 # (frappe_docker tags them by the Frappe version), their digests
-# (scripts/pin-bases.sh) and BENCH_BUILD back to 1. Prints what it changed
+# (scripts/pin-bases.sh) and BENCH_BUILD back to 1; a re-pushed base image
+# with its new digest (scripts/pin-bases.sh). Prints what it changed
 # after the table. frappe_docker is never bumped: its Containerfile and
 # resources/ are compared by hand (README, "Updates").
 # The table goes to stdout and, in CI, to the job summary.
@@ -117,6 +120,21 @@ while IFS=$'\t' read -r url branch; do
 done < <(jq -r '.[] | [.url, .branch] | @tsv' apps.json)
 row "frappe/base image" "$BASE_TAG" "$(latest_hub base "$(major "$BASE_TAG")" || true)" info
 row "frappe/build image" "$BUILD_TAG" "$(latest_hub build "$(major "$BUILD_TAG")" || true)" info
+# The pinned base images' digests against their tags' current ones.
+repin=0
+for image in base build; do
+  tag_var=${image^^}_TAG digest_var=${image^^}_DIGEST
+  live=$(hub "$image/tags/${!tag_var}" | jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' || true)
+  pinned=${!digest_var}
+  if [[ -z "$live" ]]; then
+    out+=("| frappe/$image:${!tag_var} digest | ${pinned:7:12} | - | lookup failed |"); failed=$((failed + 1))
+  elif [[ "$live" != "$pinned" ]]; then
+    out+=("| frappe/$image:${!tag_var} digest | ${pinned:7:12} | ${live:7:12} | update (due: re-pushed) |")
+    updates=$((updates + 1)); due=$((due + 1)); repin=1
+  else
+    out+=("| frappe/$image:${!tag_var} digest | ${pinned:7:12} | ${live:7:12} |  |")
+  fi
+done
 docker_pin=$(sed -n 's/^# Based on frappe_docker \(v[^ ]*\) .*/\1/p' Containerfile)
 row frappe_docker "${docker_pin:-unknown}" "$([[ -n "$docker_pin" ]] && latest_frappe_docker "$(major "$docker_pin")" || true)" info
 
@@ -152,7 +170,7 @@ readme_pin() { # name old new
     { print }' README.md > README.md.new && mv README.md.new README.md
 }
 
-if [[ $write_mode -eq 1 && ${#bumps[@]} -gt 0 ]]; then
+if [[ $write_mode -eq 1 && (${#bumps[@]} -gt 0 || $repin -eq 1) ]]; then
   echo
   echo "Bumped:"
   for bump in "${bumps[@]}"; do
@@ -179,6 +197,14 @@ if [[ $write_mode -eq 1 && ${#bumps[@]} -gt 0 ]]; then
     readme_pin "$name" "$old" "$latest"
     echo "- $name $old → $latest"
   done
+  # Re-pushed base images; an ERPNext bump above has pinned new ones already.
+  if [[ $repin -eq 1 ]] && grep -qx "BASE_TAG=$BASE_TAG" build.env; then
+    if ! scripts/pin-bases.sh >/dev/null; then
+      echo "- the digests of frappe/base and frappe/build $BASE_TAG: lookup failed" >&2
+      exit 2
+    fi
+    echo "- frappe/base and frappe/build $BASE_TAG: new digests (re-pushed)"
+  fi
 fi
 
 if [[ $fail_mode -eq 1 ]]; then

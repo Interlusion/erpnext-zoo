@@ -4,6 +4,8 @@ Usage: env/bin/python site-test-site.py <site>"""
 
 import json
 import os
+import re
+import subprocess
 import sys
 import time
 import urllib.request
@@ -65,6 +67,50 @@ for app in sorted({p.split("/")[2] for p in assets.values() if p.startswith("/as
 	except Exception as e:
 		check(False, f"GET {path}: {e!r}")
 
+
+def served(paths, what):
+	"""GETs each path through nginx; one line for all of them."""
+	bad = []
+	for path in sorted(paths):
+		try:
+			status, _ = get(path)
+			if status != 200:
+				bad.append(f"{path} ({status})")
+		except Exception as e:
+			bad.append(f"{path} ({e!r})")
+	check(bool(paths) and not bad, f"{len(paths)} {what} served" + (f"; not: {bad[:5]}" if bad else "")
+		+ ("" if paths else " (none found: the search has gone stale)"))
+
+
+# What the browser loads at run time besides the bundles: the libraries the
+# bundles name under /assets/<app>/node_modules, such as qz-tray for printing,
+# and the directories a bundle adds the file to at run time (a path ending in
+# /), such as ace-builds for the code editor. The build removes the frontends'
+# node_modules (Containerfile), so each has to be there. Finding none means the
+# search has gone stale, not that all is well.
+library = re.compile(rb"/?assets/[a-z0-9_]+/node_modules/[^\"'\s)`${},]+")
+files, dirs = set(), set()
+for dist in (BENCH / "sites/assets").glob("*/dist"):
+	for root, _, names in os.walk(dist):
+		for name in names:
+			if name.endswith((".js", ".css")):
+				for m in library.findall((Path(root) / name).read_bytes()):
+					path = "/" + m.decode().lstrip("/")
+					if path.endswith("/"):
+						dirs.add(path)
+					elif path.endswith((".js", ".css")):
+						files.add(path)
+served(files, "libraries the bundles name under node_modules")
+gone = sorted(d for d in dirs if not (BENCH / "sites" / d.lstrip("/")).is_dir())
+check(bool(dirs) and not gone, f"{len(dirs)} node_modules directories the bundles name on disk"
+	+ (f"; missing: {gone[:5]}" if gone else "") + ("" if dirs else " (none found: the search has gone stale)"))
+
+# Socket.IO loads each app's realtime/handlers.js only for a signed-in
+# connection, and merely warns when one fails: load each directly.
+for handlers in sorted((BENCH / "apps").glob("*/realtime/handlers.js")):
+	r = subprocess.run(["node", "-e", "require(process.argv[1])", str(handlers)], capture_output=True, text=True)
+	check(r.returncode == 0, f"{handlers.relative_to(BENCH)} loads" + (f": {r.stderr.strip()[-300:]}" if r.returncode else ""))
+
 sio = wait_for("socket.io", lambda: get("/socket.io/?EIO=4&transport=polling")[1], 60)
 check(bool(sio) and sio.startswith(b"0{"), f"Socket.IO handshake through nginx ({(sio or b'')[:40]!r})")
 
@@ -79,6 +125,12 @@ apps = (BENCH / "sites/apps.txt").read_text().split()
 installed = frappe.get_installed_apps()
 check(installed == apps, f"installed apps {' '.join(installed)} (sites/apps.txt: {' '.join(apps)})")
 
+# The icons the desk loads and the logos of the apps screen, from the paths
+# the apps' hooks name.
+images = list(frappe.get_hooks("app_include_icons"))
+images += [e.get("logo") for e in frappe.get_hooks("add_to_apps_screen") if isinstance(e, dict)]
+served({i for i in images if isinstance(i, str) and i.startswith("/assets/")}, "icons and logos the hooks name")
+
 # With Frappe's default generator, Chrome, from frappe/base's Chromium
 # (chromium_path, as frappe_docker's configurator sets it): without it, Frappe
 # downloads a Chromium of its own into the bench at the first print.
@@ -90,13 +142,17 @@ except Exception as e:
 	check(False, f"print as PDF: {e!r}")
 check(not (BENCH / "chromium").exists(), "no Chromium downloaded into the bench")
 
+# $primary is Bootstrap's: the theme only compiles when the import of
+# Bootstrap from frappe's node_modules works.
 try:
 	theme = frappe.get_doc(
-		{"doctype": "Website Theme", "theme": "Site Test", "custom_scss": "body { color: #123457; }"}
+		{"doctype": "Website Theme", "theme": "Site Test",
+		 "custom_scss": ".site-test { color: $primary; } .site-test-own { color: #123457; }"}
 	).insert()
 	frappe.db.commit()
 	status, css = get(theme.theme_url)
-	check(status == 200 and b"123457" in css, f"Website Theme compiled with node and sass: {theme.theme_url}")
+	compiled = status == 200 and b"123457" in css and re.search(rb"\.site-test\s*\{\s*color:", css)
+	check(bool(compiled), f"Website Theme compiled against Bootstrap with node and sass: {theme.theme_url}")
 except Exception as e:
 	check(False, f"Website Theme: {e!r}")
 

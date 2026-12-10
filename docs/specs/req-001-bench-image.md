@@ -135,7 +135,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 #### REQ-001-PRS-F001: Exact pins
 
-**Description**: The pipeline SHALL reject: an app pinned to anything other than a `vX.Y.Z` tag or a full commit SHA; an app list that doesn't start with ERPNext or lists an app twice; an ERPNext pin that is not a `vX.Y.Z` tag; a framework or base image version that is not an exact `vX.Y.Z` tag; a base image without a sha256 digest; Frappe and ERPNext of different major versions.
+**Description**: The pipeline SHALL reject: an app pinned to anything other than a `vX.Y.Z` tag or a full commit SHA; an app list that doesn't start with ERPNext or lists an app twice; an ERPNext pin that is not a `vX.Y.Z` tag; a framework or base image version that is not an exact `vX.Y.Z` tag; a base image without a sha256 digest; Frappe and ERPNext of different major versions; an app on a release tag of another major version than Frappe's, unless the app has a version line of its own.
 
 **Related URS**: REQ-001-URS-F001
 
@@ -191,18 +191,18 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 #### REQ-001-PRS-F006: Weekly update report
 
-**Description**: A scheduled job SHALL run weekly and list each pin, including frappe_docker, with its latest release within the same major version in a single issue, which it updates or closes. The job SHALL fail when an update is due (REQ-001-URS-F005) or a lookup failed, and pass otherwise.
+**Description**: A scheduled job SHALL run weekly and list each pin, including frappe_docker, with its latest release within the same major version, and each base image's pinned digest with its tag's current one, in a single issue, which it updates or closes. A base image whose tag has a new digest is due. The job SHALL fail when an update is due (REQ-001-URS-F005) or a lookup failed, and pass otherwise.
 
 **Related URS**: REQ-001-URS-F005
 
 **Definition of Done**:
-- An outdated app pin fails the job; an ERPNext pin younger than 30 days with a newer release passes and is listed; an ERPNext pin older than 30 days fails; blocked network access fails.
+- An outdated app pin fails the job; an ERPNext pin younger than 30 days with a newer release passes and is listed; an ERPNext pin older than 30 days fails; a base image re-pushed under its tag fails; blocked network access fails.
 - Verification: test (`tests/scripts.sh`, with stubbed lookups).
 - Evidence: `tests/scripts.sh` output; the issue on GitHub.
 
 #### REQ-001-PRS-F014: Bump pull request
 
-**Description**: When an update is due, the weekly job SHALL open or refresh one pull request from a fixed branch that bumps each due app to its latest release within the major version and a due ERPNext together with the Frappe release its official image was built with, the base images of that Frappe release by digest and `BENCH_BUILD` 1, with the README's table; and SHALL start the build and tests on it. It SHALL NOT overwrite a commit on that branch that it didn't make, and SHALL NOT bump ERPNext when that Frappe release can't be found.
+**Description**: When an update is due, the weekly job SHALL open or refresh one pull request from a fixed branch that bumps each due app to its latest release within the major version and a due ERPNext together with the Frappe release its official image was built with, the base images of that Frappe release by digest and `BENCH_BUILD` 1, with the README's table; and SHALL start the build and tests on it. Where it may not open the pull request, the update issue SHALL link it for opening by hand. It SHALL NOT overwrite a commit on that branch that it didn't make, and SHALL NOT bump ERPNext when that Frappe release can't be found.
 
 **Related URS**: REQ-001-URS-F005
 
@@ -280,7 +280,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 #### REQ-001-PRS-F013: Pre-publication site test
 
-**Description**: Before publishing, the pipeline SHALL run the built image as frappe_docker's deployment does (MariaDB, Redis, backend, websocket, worker, nginx) and SHALL: create a site with the apps of `sites/apps.txt` in their order; create a site with the newest other main tag and move it to the built image (its `sites/apps.txt`, `bench migrate`, the apps it adds installed); migrate the site; back it up with its files and restore it; and check on it that the installed apps are those of `sites/apps.txt` in their order, a document prints as PDF with the site's default generator and the image's Chromium (`chromium_path`, as frappe_docker's configurator sets it) without Frappe downloading one, a Website Theme compiles, a background job runs, and nginx serves a page, the API, a bundle of each app with assets and the Socket.IO handshake. A failed step SHALL stop the run before the push.
+**Description**: Before publishing, the pipeline SHALL run the built image as frappe_docker's deployment does (MariaDB, Redis, backend, websocket, worker, nginx) and SHALL: create a site with the apps of `sites/apps.txt` in their order; create a site with the main tag of the inputs before the change (if published, else the newest other main tag) and move it to the built image (its `sites/apps.txt`, `bench migrate`, the apps it adds installed); migrate the site; back it up with its files and restore it; and check on it that the installed apps are those of `sites/apps.txt` in their order, a document prints as PDF with the site's default generator and the image's Chromium (`chromium_path`, as frappe_docker's configurator sets it) without Frappe downloading one, a Website Theme compiles against Bootstrap, a background job runs, every app's realtime handlers load, and nginx serves a page, the API, a bundle of each app with assets, every library under `node_modules` the bundles name (and the directories they name exist), the icons and logos the apps' hooks name, and the Socket.IO handshake. A failed step SHALL stop the run before the push.
 
 **Related URS**: REQ-001-URS-F003
 

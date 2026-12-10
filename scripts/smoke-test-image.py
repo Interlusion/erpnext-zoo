@@ -105,8 +105,8 @@ for rel in ["", "sites", "sites/apps.txt", "apps/frappe", "apps/frappe/frappe/__
 # frappe_docker's configurator points chromium_path.
 chromium = "/usr/lib/chromium/chromium-headless-shell"
 try:
-	version = subprocess.run([chromium, "--version"], capture_output=True, text=True, check=True).stdout.strip()
-	check(version.startswith("Chromium "), f"{chromium} runs ({version})")
+	chromium_version = subprocess.run([chromium, "--version"], capture_output=True, text=True, check=True).stdout.strip()
+	check(chromium_version.startswith("Chromium "), f"{chromium} runs ({chromium_version})")
 except Exception as e:
 	check(False, f"{chromium}: {e!r}")
 
