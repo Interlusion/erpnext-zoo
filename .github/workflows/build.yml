@@ -345,6 +345,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      attestations: read # scripts/release.sh verifies them first
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

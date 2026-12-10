@@ -35,6 +35,10 @@ updates:
         update-types: [version-update:semver-major, version-update:semver-minor]
       - dependency-name: redis
         update-types: [version-update:semver-major, version-update:semver-minor]
+      # The lint compiles with the image's Python (scripts/compile-py.sh):
+      # 3.14 until frappe/base has another, then changed by hand.
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
     commit-message:
       prefix: ci
       include: scope

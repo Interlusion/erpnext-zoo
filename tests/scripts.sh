@@ -104,7 +104,6 @@ case "$url" in
   */blobs/sha256:cfg*)
     t=${url##*/blobs/sha256:cfg}
     jq -nc --arg r "$(cat "$STUB/rev-$t")" '{config: {Labels: {"org.opencontainers.image.revision": $r}}}' ;;
-  *hub.docker.com*/erpnext/tags/*) cat "$STUB/hub-erpnext" ;;
   *hub.docker.com*/repositories/base/tags/v* | *hub.docker.com*/repositories/build/tags/v*)
     # $STUB/hub-<image>-<tag> holds a digest; else one made from the URL.
     image=${url%/tags/*}; image=${image##*/}
@@ -114,14 +113,23 @@ case "$url" in
   *) echo "curl stub: no answer for $url" >&2; exit 22 ;;
 esac
 EOF
-# gh api for the packages API; deletions are logged to $STUB/deleted.
+# gh api for the packages API; deletions are logged to $STUB/deleted. For the
+# releases: $STUB/released exists if the tag has one, $STUB/unattested holds
+# the predicate type that doesn't verify, calls that create go to $STUB/created.
 cat > "$work/bin/gh" <<'EOF'
 #!/bin/bash
 [[ -f "$STUB/gh-fail" ]] && { echo "gh: HTTP 502" >&2; exit 1; }
+case "$1 $2" in
+  "release view") [[ -f "$STUB/released" ]] && exit 0; echo "release not found" >&2; exit 1 ;;
+  "release create") printf '%s\n' "$*" > "$STUB/created"; exit 0 ;;
+  "attestation verify") [[ ! -f "$STUB/unattested" || "$*" != *"$(cat "$STUB/unattested")"* ]]; exit ;;
+esac
 if [[ "$*" == *"-X DELETE"* ]]; then echo "${*: -1}" >> "$STUB/deleted"; exit 0; fi
 cat "$STUB/versions"
 EOF
-# git ls-remote answers from $STUB/remote-<repo name>; the rest is git.
+# git ls-remote answers from $STUB/remote-<repo name>; a fetch from GitHub and
+# the date of what it fetched from $STUB/released-at (none: the fetch fails);
+# the rest is git.
 cat > "$work/bin/git" <<EOF
 #!/bin/bash
 if [[ "\$1" == ls-remote ]]; then
@@ -130,6 +138,10 @@ if [[ "\$1" == ls-remote ]]; then
   sed 's|^|0000000000000000000000000000000000000000\trefs/tags/|' "\$STUB/remote-\$name" 2>/dev/null
   exit 0
 fi
+case "\$*" in
+  *" fetch "*https://*) [[ -f "\$STUB/released-at" ]]; exit ;;
+  *" log "*FETCH_HEAD) cat "\$STUB/released-at"; exit ;;
+esac
 exec $real_git "\$@"
 EOF
 chmod +x "$work/bin"/*
@@ -239,6 +251,30 @@ has "  the changed BENCH_BUILD" '| BENCH_BUILD | `1` | `2` |'
 has "  an added app by its app's name (\"-\" as \"_\")" '| an_added_app | – | `v0.1.0` |'
 lacks "  no unchanged pin" "| erpnext |"
 has "  the attestation check" "--repo Interlusion/erpnext-zoo --source-ref refs/heads/main"
+lacks "  no app is called new or removed but the added one" "is removed**"
+has "  says an added app needs install-app" '**an_added_app is new**'
+has "  links the steps for a site" "building-on-the-image.md#6-move-to-a-new-tag"
+anchor=$(sed -n 's/^## \(6\. Move to a new tag\)$/\1/p' docs/guides/building-on-the-image.md)
+[[ -n "$anchor" ]] && ok "  the guide has that section" || bad "  the guide has no section \"6. Move to a new tag\""
+expect 2 "a mistyped --dry-run" scripts/release.sh "$new" --dryrun
+rm -f "$STUB"/{released,unattested,created}
+expect 0 "a tag with both attestations" scripts/release.sh "$new"
+grep -qF -- "release create $new " "$STUB/created" 2>/dev/null && grep -qF -- "--latest=true" "$STUB/created" &&
+  ok "  is released, as the latest" || bad "  gh got: $(cat "$STUB/created" 2>/dev/null)"
+for type in slsa.dev/provenance cyclonedx.org/bom; do
+  rm -f "$STUB/created"; echo "$type" > "$STUB/unattested"
+  expect 1 "a tag without a verifiable $type attestation" scripts/release.sh "$new"
+  [[ ! -f "$STUB/created" ]] && ok "  gets no release" || bad "  gh got: $(cat "$STUB/created")"
+done
+rm -f "$STUB/unattested"; touch "$STUB/released"
+expect 0 "a tag that has a release" scripts/release.sh "$new"
+[[ ! -f "$STUB/created" ]] && ok "  is left alone" || bad "  gh got: $(cat "$STUB/created")"
+rm -f "$STUB/released"
+jq 'map(select(.url | endswith("an-added-app.git") | not))' apps.json > "$work/a" && cp "$work/a" apps.json
+git tag "$new"; commit "drop an app"
+third=$(scripts/bench-hash.sh --tag); git rev-parse HEAD > "$STUB/rev-$third"
+expect 0 "notes for a tag that drops an app" scripts/release.sh "$third" --dry-run
+has "  say to uninstall it first" '**an_added_app is removed**'
 echo "0000000000000000000000000000000000000000" > "$STUB/rev-$new"
 expect 1 "an image built from a commit outside the history" scripts/release.sh "$new" --dry-run
 expect 2 "a pr- tag gets no release" scripts/release.sh "pr-$new" --dry-run
@@ -321,23 +357,27 @@ current() { # every remote at the pins of the checkout
   sed -n 's/^BASE_DIGEST=//p' build.env > "$STUB/hub-base-$(sed -n 's/^BASE_TAG=//p' build.env)"
   sed -n 's/^BUILD_DIGEST=//p' build.env > "$STUB/hub-build-$(sed -n 's/^BUILD_TAG=//p' build.env)"
 }
-pushed() { jq -nc --arg d "$(date -u -d "$1 days ago" +%Y-%m-%dT%H:%M:%SZ)" '{tag_last_pushed: $d}' > "$STUB/hub-erpnext"; }
+released() { date -u -d "$1 days ago" +%s > "$STUB/released-at"; } # the ERPNext pin
 erpnext=$(jq -r '.[0].branch' apps.json)
 newer=$(awk -F. '{ printf "%s.%s.%d", $1, $2, $3 + 1 }' <<<"$erpnext")
-current; pushed 3
+current; released 3
 expect 0 "everything current" scripts/check-updates.sh --fail
 echo "$pin_major.99.0" >> "$STUB/remote-$app"
 expect 1 "an app with a newer release is due" scripts/check-updates.sh --fail
 has "  marks it due" "| $app | $pin | $pin_major.99.0 | update (due) |"
-current; echo "$newer" >> "$STUB/remote-erpnext"; pushed 3
+current; echo "$newer" >> "$STUB/remote-erpnext"; released 3
 expect 0 "a newer ERPNext with a young pin is listed, not due" scripts/check-updates.sh --fail
 has "  lists it" "update (pin is 3 days old)"
-pushed 45
+released 45
 expect 1 "a newer ERPNext with a pin older than 30 days is due" scripts/check-updates.sh --fail
+rm -f "$STUB/released-at"
+expect 2 "a failed lookup of the pin's age fails" scripts/check-updates.sh --fail
+has "  isn't called due" "update (pin age: lookup failed)"
+released 45
 touch "$STUB/remote-fail"
 expect 2 "a failed lookup fails" scripts/check-updates.sh --fail
 rm -f "$STUB/remote-fail"
-current; pushed 3
+current; released 3
 base_tag=$(sed -n 's/^BASE_TAG=//p' build.env)
 echo "sha256:$(printf %064d 1)" > "$STUB/hub-base-$base_tag"
 expect 1 "a re-pushed frappe/base is due" scripts/check-updates.sh --fail
@@ -345,7 +385,7 @@ has "  says so" "| update (due: re-pushed) |"
 
 echo "== check-updates.sh --write"
 git reset -q --hard
-current; echo "$newer" >> "$STUB/remote-erpnext"; echo "$pin_major.99.0" >> "$STUB/remote-$app"; pushed 45
+current; echo "$newer" >> "$STUB/remote-erpnext"; echo "$pin_major.99.0" >> "$STUB/remote-$app"; released 45
 echo v16.70.0 > "$STUB/frappe-of-erpnext"
 expect 1 "due bumps are written" scripts/check-updates.sh --fail --write
 has "  says what it bumped" "- erpnext $erpnext → $newer"
@@ -361,7 +401,7 @@ expect 1 "ERPNext without a known Frappe pair" scripts/check-updates.sh --fail -
 has "  stays and says why" "erpnext stays at $erpnext"
 [[ $(jq -r '.[0].branch' apps.json) == "$erpnext" ]] && ok "  apps.json: erpnext unchanged" || bad "  apps.json erpnext changed"
 expect 0 "  the other bumps still pass check-pins" scripts/check-pins.sh
-git reset -q --hard; current; pushed 3
+git reset -q --hard; current; released 3
 echo "sha256:$(printf %064d 1)" > "$STUB/hub-base-$base_tag"
 expect 1 "a re-pushed frappe/base is written" scripts/check-updates.sh --fail --write
 grep -qx "BASE_DIGEST=sha256:$(printf %064d 1)" build.env && grep -qx "BASE_TAG=$base_tag" build.env &&
@@ -375,14 +415,14 @@ read -r hy_repo hy_pin < <(jq -r '[.[1:][] | (.url | sub("/+$"; "") | sub("\\.gi
 if [[ -n "${hy_repo:-}" ]]; then
   hy_app=${hy_repo//-/_}
   hy_next=$(awk -F. -v OFS=. '{ $3 = $3 + 1; print }' <<<"$hy_pin")
-  git reset -q --hard; current; pushed 3; echo "$hy_next" >> "$STUB/remote-$hy_repo"
+  git reset -q --hard; current; released 3; echo "$hy_next" >> "$STUB/remote-$hy_repo"
   expect 1 "an app with a hyphen in its repository's name is bumped" scripts/check-updates.sh --fail --write
   has "  under its app's name" "| $hy_app | $hy_pin | $hy_next | update (due) |"
   expect 0 "  the README row too (check-pins)" scripts/check-pins.sh
 else
   ok "no app with a hyphen in its repository's name in apps.json: bump case skipped"
 fi
-git reset -q --hard; current; pushed 3
+git reset -q --hard; current; released 3
 expect 0 "nothing due writes nothing" scripts/check-updates.sh --fail --write
 git diff --quiet && ok "  no change" || bad "  changed: $(git diff --stat)"
 
