@@ -4,6 +4,7 @@ Env: ADDED, the apps a move to this image installed on the site afterwards
 (space-separated), which install-app put after the others.
 Usage: env/bin/python site-test-site.py <site>"""
 
+import io
 import json
 import os
 import re
@@ -11,7 +12,14 @@ import subprocess
 import sys
 import time
 import urllib.request
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import requests
+from haflinger import is_valid, read_invoice, validate
+from haflinger.pdf import extract_xml
+from pypdf import PdfReader
 
 BENCH = Path("/home/frappe/frappe-bench")
 SITE = sys.argv[1]
@@ -184,6 +192,132 @@ try:
 	check(status == "finished", f"background job on the short queue: {status or 'not done'}")
 except Exception as e:
 	check(False, f"background job: {e!r}")
+
+# An e-invoice, both ways: a German company submits a sales invoice, its
+# ZUGFeRD PDF is checked, then uploaded as a received e-invoice.
+INVOICE_CUSTOMER = "Site Test Kundin GmbH"
+COMPANY = "Site Test GmbH"
+
+
+def insert(**values):
+	return frappe.get_doc(values).insert()
+
+
+def set_up_company():
+	"""The setup wizard as a user runs it, and what an e-invoice needs besides.
+	The code lists are the test's own: the app fetches the official ones at
+	install, and the test doesn't depend on that server."""
+	from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
+
+	year = datetime.now(ZoneInfo("Europe/Berlin")).year
+	result = setup_complete({
+		"language": "English", "country": "Germany", "timezone": "Europe/Berlin", "currency": "EUR",
+		"company_name": COMPANY, "company_abbr": "ST", "chart_of_accounts": "Standard with Numbers",
+		"fy_start_date": f"{year}-01-01", "fy_end_date": f"{year}-12-31", "enable_telemetry": 0,
+	})
+	if not frappe.db.exists("Company", COMPANY):
+		raise RuntimeError(f"no company after the setup wizard: {result}")
+	frappe.db.set_value("Company", COMPANY, {
+		"tax_id": "DE123456789", "email": "rechnung@example.com", "phone_no": "+49 30 1234567"})
+	vat = insert(doctype="Account", account_name="Site Test VAT", company=COMPANY, account_type="Tax",
+		parent_account=frappe.db.get_value("Account", {"company": COMPANY, "account_type": "Tax", "is_group": 0}, "parent_account"))
+	taxes = insert(doctype="Sales Taxes and Charges Template", title="Site Test 19 %", company=COMPANY,
+		taxes=[{"charge_type": "On Net Total", "account_head": vat.name, "description": "VAT", "rate": 19}])
+	for uri, code, doctype, name in [
+		("urn:cef.eu:names:identifier:Unit", "C62", "UOM", "Nos"),
+		("urn:cef.eu:names:identifier:5305", "S", taxes.doctype, taxes.name),
+		("urn:cef.eu:names:identifier:Payment", "10", "Mode of Payment", "Cash"),
+	]:
+		code_list = insert(doctype="Code List", name=f"site-test-{code}", title=f"Site Test {code}",
+			canonical_uri=uri, version="9999-site-test")
+		insert(doctype="Common Code", code_list=code_list.name, common_code=code, title=f"Site Test {code}",
+			applies_to=[{"link_doctype": doctype, "link_name": name}])
+	settings = frappe.get_single("Haflinger Saddle Settings")
+	settings.update({"default_mode_of_payment": "Cash", "refuse_without_zugferd_pdf": 1})
+	settings.save()
+	return taxes
+
+
+def submit_invoice(taxes):
+	"""A submitted sales invoice of 2 at 50.00 plus 19 %."""
+	insert(doctype="Customer", customer_name=INVOICE_CUSTOMER, customer_type="Company",
+		haflinger_e_invoice_profile="EN 16931")
+	insert(doctype="Item", item_code="Site Test Service", item_group="Services", stock_uom="Nos", is_stock_item=0)
+	addresses = [
+		insert(doctype="Address", address_title=name, address_type="Billing", address_line1="Musterstraße 1",
+			city="Berlin", pincode="10115", country="Germany", is_your_company_address=int(doctype == "Company"),
+			links=[{"link_doctype": doctype, "link_name": name}]).name
+		for doctype, name in (("Company", COMPANY), ("Customer", INVOICE_CUSTOMER))
+	]
+	invoice = insert(doctype="Sales Invoice", company=COMPANY, customer=INVOICE_CUSTOMER,
+		company_address=addresses[0], customer_address=addresses[1], contact_email="einkauf@example.com",
+		taxes_and_charges=taxes.name,
+		taxes=[{"charge_type": "On Net Total", "account_head": taxes.taxes[0].account_head, "description": "VAT", "rate": 19}],
+		items=[{"item_code": "Site Test Service", "qty": 2, "rate": 50}])
+	invoice.submit()
+	frappe.db.commit()
+	return invoice.reload()
+
+
+def upload(name, content):
+	"""Uploads a received e-invoice as the desk does, through nginx; the name
+	of its intake."""
+	session = requests.Session()
+	session.headers["Host"] = SITE
+	session.post(f"{FRONTEND}/api/method/login", timeout=60,
+		data={"usr": "Administrator", "pwd": "admin"}).raise_for_status()
+	r = session.post(f"{FRONTEND}/api/method/upload_file", timeout=60,
+		data={"method": "haflinger_saddle.intake.upload"}, files={"file": (name, content)})
+	if not r.ok:
+		raise RuntimeError(f"{r.status_code} {r.text[-500:]}")
+	return r.json()["message"]
+
+
+BLOCKING = {"fatal", "error", "no verdict"}
+pdf = None
+try:
+	invoice = submit_invoice(set_up_company())
+	check(invoice.docstatus == 1 and invoice.grand_total == 119, f"Sales Invoice {invoice.name} submitted: {invoice.grand_total} {invoice.currency}")
+	[row] = invoice.haflinger_kept_e_invoices
+	kept = frappe.get_doc("File", row.file).get_content(encodings=())
+	check(kept[:5] == b"%PDF-", f"its e-invoice is a PDF ({kept[:5]!r}, {len(kept)} bytes)")
+	pdf = kept if kept[:5] == b"%PDF-" else None
+except Exception as e:
+	check(False, f"Sales Invoice with an e-invoice: {e!r}; {frappe.get_message_log()}")
+
+if pdf:
+	try:
+		reader = PdfReader(io.BytesIO(pdf))
+		text = "".join("".join(page.extract_text().split()) for page in reader.pages)
+		absent = [t for t in (invoice.name, INVOICE_CUSTOMER, "119,00") if "".join(t.split()) not in text]
+		check(not absent, f"the PDF prints the invoice ({len(reader.pages)} page(s), {len(pdf)} bytes)" + (f"; not {absent}: {text[:300]!r}" if absent else ""))
+		xml = extract_xml(pdf)
+		read = read_invoice(xml).invoice
+		check((read.number, read.buyer.name) == (invoice.name, INVOICE_CUSTOMER), f"the XML in it is the invoice's ({read.number}, {read.buyer.name})")
+		findings = validate(xml)
+		check(is_valid(findings), f"the XML passes the official rules ({len(findings)} finding(s))" + "".join(f"; {f.rule}: {f.text}" for f in findings))
+		# A wrong total, so that rules that never ran don't pass for passed.
+		findings = validate(xml.replace(b"119.00", b"120.00"))
+		check(not is_valid(findings), f"the rules refuse a wrong total ({', '.join(sorted({str(f.rule) for f in findings}))})")
+	except Exception as e:
+		check(False, f"ZUGFeRD PDF: {e!r}")
+
+	# Received: nginx takes the upload, the worker reads it and runs the rules.
+	try:
+		intake = upload("received.pdf", pdf)
+
+		def was_read():
+			frappe.db.rollback()
+			doc = frappe.get_doc("E-Invoice Intake", intake)
+			return doc.status != "Received" and not doc.reading_started and doc
+
+		doc = wait_for("e-invoice intake", was_read, 180)
+		blocking = [f"{f.list}: {f.flag} {f.rule}: {f.text}" for f in doc.findings if f.flag in BLOCKING] if doc else []
+		# Waiting: its buyer is no company of this site.
+		check(bool(doc) and (doc.status, doc.invoice_number) == ("Waiting", invoice.name) and not blocking,
+			f"the PDF uploaded as a received e-invoice is read by the worker: {doc and (doc.status, doc.invoice_number, doc.reason)}" + "".join(f"; {b}" for b in blocking))
+	except Exception as e:
+		check(False, f"received e-invoice: {e!r}")
 
 frappe.destroy()
 print(f"\n{len(failures)} check(s) failed" if failures else "\nall checks passed")

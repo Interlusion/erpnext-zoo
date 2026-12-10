@@ -53,7 +53,7 @@ It runs as frappe_docker's images do (backend, websocket, workers, scheduler; [f
 
 ## Verifying
 
-No tag is published untested: CI runs a smoke test of the image and a site test, a site with every app created afresh and moved from the previous main tag, migrated, printed from and served through nginx ([REQ-001](docs/specs/req-001-bench-image.md), PRS-F004 and PRS-F013).
+No tag is published untested: CI runs a smoke test of the image and a site test, a site with every app created afresh and moved from the previous main tag, migrated, printed from and served through nginx, with an e-invoice made and received ([REQ-001](docs/specs/req-001-bench-image.md), PRS-F004 and PRS-F013).
 
 Each main and pull-request tag is published with a provenance attestation and a CycloneDX SBOM, signed through GitHub's artifact attestations. For a main tag:
 
