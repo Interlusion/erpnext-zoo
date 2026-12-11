@@ -78,6 +78,8 @@ As frappe_docker's images: the same image runs as backend (`start.sh`, gunicorn 
 
 It is a throwaway test stack: no scheduler, no published port, passwords in plain text, one Redis for cache and queue. For a deployment, follow frappe_docker's docs.
 
+**Web server.** Run the backend with an init process: `init: true` in Compose, `docker run --init`. `start.sh` otherwise makes gunicorn PID 1, which inherits every process left behind in the container, such as one started by a `docker exec` that has ended. gunicorn 23 takes such a process for a worker of its own: if it exits with code 3 or 4, gunicorn logs "Worker failed to boot" or "App failed to load" and stops, and the web server with it.
+
 **PDFs.** Frappe v16 prints PDFs with Chrome by default (Print Settings, PDF Generator; wkhtmltopdf is deprecated and goes in v17). Point it at the image's Chromium, as frappe_docker's configurator does: `bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell`. Without `chromium_path`, Frappe downloads a Chromium of its own into the bench at the first print, in every container that prints, from the internet; in CI that Chromium did not start, and printing failed.
 
 **Flow server.** From v16.60, Frappe's agent module Flow talks to one server per bench over the socket `flow-server/flow.sock` in the bench; without it Flow answers "flow server unreachable". By default (`flow_server_manager` unset or `local` in `common_site_config.json`) Frappe starts that server itself, in whichever container runs `bench new-site`, `bench migrate` or `bench flow-server start`, and it ends with that container. To run it for good, give it a service of its own:
@@ -107,7 +109,7 @@ A new tag can bring database patches, which `bench migrate` applies and can't ta
       docker compose exec -T backend sh -c 'cat > sites/apps.txt' < apps.txt
       ```
 
-   5. `bench --site <site> migrate` once, in one container.
+   5. `bench --site <site> migrate` once, in one container. If it fails, leave maintenance mode on and back out (below). On Kubernetes, don't go by the status of the migrate jobs of frappe's Helm chart (`jobs.migrate`, `jobs.migrateMultipleSites`; seen in 8.0.96): they switch maintenance mode off and count as complete even when the migration fails. Read the job's log, or run a job of your own whose script starts with `set -e`.
    6. An app the new image adds: `bench --site <site> install-app <app>`, in the order of `sites/apps.txt`.
    7. Start the other services on the new image. Once every service runs the new image, `bench --site <site> clear-cache`: the Redis cache all services share can still name the old image's asset bundles, and Chromium PDFs then fail with "Attempted Unauthorized File Access" or lack Frappe's print stylesheet. Then `set-maintenance-mode off`.
 5. **Back out** by restoring, not by starting the old image: a migrated database doesn't fit the old code. Start the old image and `bench --site <site> restore <database backup> --with-public-files <…> --with-private-files <…>`.
