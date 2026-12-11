@@ -42,6 +42,8 @@ services:
   backend:
     <<: *zoo
     command: ["start.sh"]
+    # Not gunicorn as PID 1: docs/guides/building-on-the-image.md, "Web server".
+    init: true
 
   websocket:
     <<: *zoo
