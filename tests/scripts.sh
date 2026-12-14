@@ -41,9 +41,17 @@ fresh() {
   (cd "$root" && git ls-files -z --cached --others --exclude-standard) |
     (cd "$root" && tar --null -T - -cf -) | tar -xf - -C "$work/repo"
   cd "$work/repo" || exit 1
-  git init -q -b main . && git add -A && git -c user.name=t -c user.email=t@t commit -qm base
+  git init -q -b main . && commit base
 }
-commit() { git add -A && git -c user.name=t -c user.email=t@t commit -qm "$1"; }
+# Each commit a second after the last: release.sh picks the previous tag by
+# commit date, and commits within one second tie, which git would break by
+# the tags' names (hashes of the inputs), so a pin bump could change a case.
+commit_time=1700000000
+commit() {
+  commit_time=$((commit_time + 1))
+  git add -A && GIT_COMMITTER_DATE="@$commit_time +0000" GIT_AUTHOR_DATE="@$commit_time +0000" \
+    git -c user.name=t -c user.email=t@t commit -qm "$1"
+}
 edit() { # <file> <sed expression>
   sed -i -e "$2" "$1"
 }

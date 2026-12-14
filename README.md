@@ -14,13 +14,13 @@ The apps of [apps.json](apps.json), installed in this order after Frappe, at the
 |:--|:--|:--|:--|
 | [frappe](https://github.com/frappe/frappe) | `v16.65.0` | MIT | Framework |
 | [erpnext](https://github.com/frappe/erpnext) | `v16.63.0` | GPL-3.0 | ERP |
-| [erpnext_germany](https://github.com/alyf-de/erpnext_germany) | `v16.4.0` | GPL-3.0 | Summen- und Saldenliste, Zusammenfassende Meldung, EU VAT-ID check, GDPdU export |
+| [erpnext_germany](https://github.com/alyf-de/erpnext_germany) | `v16.5.0` | GPL-3.0 | Summen- und Saldenliste, Zusammenfassende Meldung, EU VAT-ID check, GDPdU export, employment contracts |
 | [erpnext_datev](https://github.com/alyf-de/erpnext_datev) | `v16.1.0` | GPL-3.0 | DATEV CSV export |
-| [haflinger_saddle](https://github.com/Interlusion/haflinger-saddle) | `v0.5.0` | GPL-3.0 | XRechnung / ZUGFeRD, outgoing and incoming, on [Haflinger](https://pypi.org/project/haflinger/); both young, still in development |
+| [haflinger_saddle](https://github.com/Interlusion/haflinger-saddle) | `v0.6.1` | GPL-3.0 | XRechnung / ZUGFeRD, outgoing and incoming, on [Haflinger](https://pypi.org/project/haflinger/); both young, still in development |
 | [banking](https://github.com/alyf-de/banking) | `v16.8.0` | GPL-3.0 | EBICS bank connection (paid subscription), bank reconciliation |
 | [simple_subscription](https://github.com/alyf-de/simple_subscription) | `v16.1.0` | MIT | Recurring invoices |
 
-Built on `frappe/base:v16.65.0` and `frappe/build:v16.65.0` (by digest, [build.env](build.env)) from frappe_docker `v4.4.0+f16`'s recipe.
+Built on `frappe/base:v16.65.0` and `frappe/build:v16.65.0` (by digest, [build.env](build.env)) from frappe_docker `v4.4.1+f16`'s recipe.
 
 banking depends on [fintech](https://www.joonis.de/fintech/) by joonis, under its own licence ("Free To Use But Restricted"); its licence text is in the image with the package (`fintech-*.dist-info/licenses/LICENSE.txt`). Its EBICS module is limited without a paid licence key.
 

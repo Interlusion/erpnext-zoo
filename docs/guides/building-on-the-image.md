@@ -125,4 +125,4 @@ CI moves a site from the previous main tag to each new image before publishing i
 - [README](../../README.md): contents, versions, tags, verification
 - [Maintaining the image](maintaining.md): CI, updates
 - [REQ-001](../specs/req-001-bench-image.md)
-- frappe_docker: [asset handling](https://github.com/frappe/frappe_docker/blob/v4.4.0+f16/docs/13-explanation/03-asset-handling.md)
+- frappe_docker: [asset handling](https://github.com/frappe/frappe_docker/blob/v4.4.1+f16/docs/13-explanation/03-asset-handling.md)
