@@ -5,7 +5,7 @@
 # build time on frappe/base. It is meant as the base of an image that adds the
 # rest (see README.md): it declares no VOLUME, ENTRYPOINT or CMD.
 #
-# Based on frappe_docker v4.4.0+f16 images/layered/Containerfile (MIT,
+# Based on frappe_docker v4.4.1+f16 images/layered/Containerfile (MIT,
 # LICENSES/frappe_docker-MIT.txt). This header is the complete list of
 # deviations:
 #   - base and build images pinned by tag and digest (BASE_TAG/BASE_DIGEST,

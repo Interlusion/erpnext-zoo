@@ -20,7 +20,7 @@ The apps of [apps.json](apps.json), installed in this order after Frappe, at the
 | [banking](https://github.com/alyf-de/banking) | `v16.8.0` | GPL-3.0 | EBICS bank connection (paid subscription), bank reconciliation |
 | [simple_subscription](https://github.com/alyf-de/simple_subscription) | `v16.1.0` | MIT | Recurring invoices |
 
-Built on `frappe/base:v16.65.0` and `frappe/build:v16.65.0` (by digest, [build.env](build.env)) from frappe_docker `v4.4.0+f16`'s recipe.
+Built on `frappe/base:v16.65.0` and `frappe/build:v16.65.0` (by digest, [build.env](build.env)) from frappe_docker `v4.4.1+f16`'s recipe.
 
 banking depends on [fintech](https://www.joonis.de/fintech/) by joonis, under its own licence ("Free To Use But Restricted"); its licence text is in the image with the package (`fintech-*.dist-info/licenses/LICENSE.txt`). Its EBICS module is limited without a paid licence key.
 
