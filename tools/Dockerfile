@@ -17,4 +17,4 @@ FROM aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b
 # frappe_docker's compose overrides; Dependabot moves only their patch level
 # (.github/dependabot.yml).
 FROM mariadb:11.8@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24 AS mariadb
-FROM redis:8.6-alpine@sha256:dd0eaba48c66384f2ea89d4df169874363810a8921515d3432fabe71967a4297 AS redis
+FROM redis:8.6-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22 AS redis
