@@ -143,8 +143,9 @@ for rel in ["", "sites", "sites/apps.txt", "apps/frappe", "apps/frappe/frappe/__
 	user, group = (st.st_mode >> 6) & 7, (st.st_mode >> 3) & 7
 	check(st.st_gid == 0 and group == user, f"frappe-bench/{rel} group 0 with g=u (gid {st.st_gid}, mode {st.st_mode & 0o777:o})")
 
-# Frappe's default PDF generator, Chrome, runs frappe/base's Chromium where
-# frappe_docker's configurator points chromium_path.
+# Frappe's PDF generator Chrome, which ERPNext's print formats name, runs
+# frappe/base's Chromium where frappe_docker's configurator points
+# chromium_path.
 # REQ-001-D043
 chromium = "/usr/lib/chromium/chromium-headless-shell"
 try:
