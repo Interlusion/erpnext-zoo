@@ -193,6 +193,7 @@ jobs:
         run: scripts/smoke-test.sh "$REF"
 
       # The smoke test must fail an image that lost an app from apps.txt.
+      # REQ-001-D044
       - name: Smoke test fails a broken image
         run: |
           printf 'FROM %s\nRUN sed -i "$ d" sites/apps.txt\n' "$REF" |
@@ -327,6 +328,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
+          # REQ-001-D076, REQ-001-D077
           for type in https://slsa.dev/provenance/v1 https://cyclonedx.org/bom; do
             gh attestation verify "oci://$IMAGE@$DIGEST" --repo "$GITHUB_REPOSITORY" \
               --source-ref "$GITHUB_REF" --predicate-type "$type" > /dev/null

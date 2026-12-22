@@ -53,10 +53,13 @@ which apps are in `apps.json`. `README.md` explains tags, use and updates.
 - **One home per fact**: change it there; elsewhere name it and link.
 - Docs an agent drafts say so (Author "loxy (drafted with Claude)"). New
   ADRs start as Proposed and become Accepted when the maintainer accepts them;
-  specs stay Draft until accepted.
+  specs stay Draft until accepted, then they are Baselined.
 - Requirement IDs always carry the spec's ID (`REQ-001-PRS-F003`), also in
   code comments and commits; outside this repository with the project code
-  `ZOO` (`ZOO-REQ-001-PRS-F003`).
+  `ZOO` (`ZOO-REQ-001-PRS-F003`). Each is named, never a range.
+- A test names the Definition of Done cases it proves by their keys, in a
+  comment above it (`# REQ-001-D001`), and the spec names no test
+  ([specs index](docs/specs/README.md#ids)); `scripts/check-specs.sh` checks it.
 
 ## Conventions
 

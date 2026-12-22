@@ -54,6 +54,7 @@ def wait_for(what, probe, seconds):
 
 
 # Through nginx: gunicorn answers, assets and Socket.IO are served.
+# REQ-001-D128
 pong = wait_for("ping", lambda: b"pong" in get("/api/method/ping")[1], 180)
 check(bool(pong), "GET /api/method/ping through nginx answers pong")
 try:
@@ -62,6 +63,7 @@ try:
 except Exception as e:
 	check(False, f"GET /login: {e!r}")
 
+# REQ-001-D129
 try:
 	assets = json.loads((BENCH / "sites/assets/assets.json").read_text())
 except Exception as e:
@@ -98,6 +100,7 @@ def served(paths, what):
 # /), such as ace-builds for the code editor. The build removes the frontends'
 # node_modules (Containerfile), so each has to be there. Finding none means the
 # search has gone stale, not that all is well.
+# REQ-001-D130
 library = re.compile(rb"/?assets/[a-z0-9_]+/node_modules/[^\"'\s)`${},]+")
 files, dirs = set(), set()
 for dist in (BENCH / "sites/assets").glob("*/dist"):
@@ -117,10 +120,12 @@ check(bool(dirs) and not gone, f"{len(dirs)} node_modules directories the bundle
 
 # Socket.IO loads each app's realtime/handlers.js only for a signed-in
 # connection, and merely warns when one fails: load each directly.
+# REQ-001-D127
 for handlers in sorted((BENCH / "apps").glob("*/realtime/handlers.js")):
 	r = subprocess.run(["node", "-e", "require(process.argv[1])", str(handlers)], check=False, capture_output=True, text=True)
 	check(r.returncode == 0, f"{handlers.relative_to(BENCH)} loads" + (f": {r.stderr.strip()[-300:]}" if r.returncode else ""))
 
+# REQ-001-D132
 sio = wait_for("socket.io", lambda: get("/socket.io/?EIO=4&transport=polling")[1], 60)
 check(bool(sio) and sio.startswith(b"0{"), f"Socket.IO handshake through nginx ({(sio or b'')[:40]!r})")
 
@@ -133,6 +138,7 @@ frappe.connect()
 
 # In the order of sites/apps.txt; apps a move installed later come last, in
 # that order too.
+# REQ-001-D122
 apps = (BENCH / "sites/apps.txt").read_text().split()
 added = os.environ.get("ADDED", "").split()
 expected = [a for a in apps if a not in added] + [a for a in apps if a in added]
@@ -141,6 +147,7 @@ check(installed == expected, f"installed apps {' '.join(installed)} (expected: {
 
 # A custom field linking to a DocType that is gone (left by an app's
 # uninstall) blocks every change of its form, other apps' installs included.
+# REQ-001-D123
 doctypes = set(frappe.get_all("DocType", pluck="name", limit_page_length=0)) | {"[Select]", "Loading..."}
 links = frappe.get_all("Custom Field", filters={"fieldtype": ["in", ["Link", "Table", "Table MultiSelect"]]},
 	fields=["name", "options"], limit_page_length=0)
@@ -149,6 +156,7 @@ check(not dangling, f"custom fields link to existing DocTypes ({len(links)} chec
 
 # The icons the desk loads and the logos of the apps screen, from the paths
 # the apps' hooks name.
+# REQ-001-D131
 images = list(frappe.get_hooks("app_include_icons"))
 images += [e.get("logo") for e in frappe.get_hooks("add_to_apps_screen") if isinstance(e, dict)]
 served({i for i in images if isinstance(i, str) and i.startswith("/assets/")}, "icons and logos the hooks name")
@@ -156,8 +164,10 @@ served({i for i in images if isinstance(i, str) and i.startswith("/assets/")}, "
 # With Frappe's default generator, Chrome, from frappe/base's Chromium
 # (chromium_path, as frappe_docker's configurator sets it): without it, Frappe
 # downloads a Chromium of its own into the bench at the first print.
+# REQ-001-D124
 try:
 	generator = frappe.db.get_single_value("Print Settings", "pdf_generator")
+	check(generator == "chrome", f"the default PDF generator is chrome (is {generator})")
 	pdf = frappe.get_print("User", "Administrator", as_pdf=True)
 	check(pdf[:5] == b"%PDF-", f"User Administrator printed as PDF with {generator} ({len(pdf)} bytes)")
 except Exception as e:
@@ -166,6 +176,7 @@ check(not (BENCH / "chromium").exists(), "no Chromium downloaded into the bench"
 
 # $primary is Bootstrap's: the theme only compiles when the import of
 # Bootstrap from frappe's node_modules works.
+# REQ-001-D125
 try:
 	theme = frappe.get_doc(
 		{
@@ -181,6 +192,7 @@ try:
 except Exception as e:
 	check(False, f"Website Theme: {e!r}")
 
+# REQ-001-D126
 try:
 	job = frappe.enqueue("frappe.utils.now", queue="short", enqueue_after_commit=False)
 
@@ -276,6 +288,7 @@ def upload(name, content):
 BLOCKING = {"fatal", "error", "no verdict"}
 pdf = None
 try:
+	# REQ-001-D133
 	invoice = submit_invoice(set_up_company())
 	check(invoice.docstatus == 1 and invoice.grand_total == 119, f"Sales Invoice {invoice.name} submitted: {invoice.grand_total} {invoice.currency}")
 	[row] = invoice.haflinger_kept_e_invoices
@@ -287,6 +300,7 @@ except Exception as e:
 
 if pdf:
 	try:
+		# REQ-001-D134
 		reader = PdfReader(io.BytesIO(pdf))
 		text = "".join("".join(page.extract_text().split()) for page in reader.pages)
 		absent = [t for t in (invoice.name, INVOICE_CUSTOMER, "119,00") if "".join(t.split()) not in text]
@@ -294,9 +308,11 @@ if pdf:
 		xml = extract_xml(pdf)
 		read = read_invoice(xml).invoice
 		check((read.number, read.buyer.name) == (invoice.name, INVOICE_CUSTOMER), f"the XML in it is the invoice's ({read.number}, {read.buyer.name})")
+		# REQ-001-D135
 		findings = validate(xml)
 		check(is_valid(findings), f"the XML passes the official rules ({len(findings)} finding(s))" + "".join(f"; {f.rule}: {f.text}" for f in findings))
 		# A wrong total, so that rules that never ran don't pass for passed.
+		# REQ-001-D136
 		findings = validate(xml.replace(b"119.00", b"120.00"))
 		check(not is_valid(findings), f"the rules refuse a wrong total ({', '.join(sorted({str(f.rule) for f in findings}))})")
 	except Exception as e:
@@ -304,6 +320,7 @@ if pdf:
 
 	# Received: nginx takes the upload, the worker reads it and runs the rules.
 	try:
+		# REQ-001-D137
 		intake = upload("received.pdf", pdf)
 
 		def was_read():

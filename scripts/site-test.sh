@@ -55,6 +55,7 @@ in_backend bash -c '
   bench set-config -gp socketio_port 9000 &&
   bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell'
 
+# REQ-001-D115
 step "New site with $(apps_of "$ZOO_IMAGE" | tr '\n' ' ')"
 install=()
 while read -r app; do
@@ -64,6 +65,7 @@ in_backend bench new-site --mariadb-user-host-login-scope=% --db-root-username=r
   --db-root-password=admin --admin-password=admin "${install[@]}" "$site"
 
 if [[ -n "$from" ]]; then
+  # REQ-001-D116
   # An app the new image drops goes first, with the old image that still has
   # its code (guide, "Move to a new tag"), the last installed first.
   dropped=$(comm -23 <(apps_of "$from" | sort) <(apps_of "$image" | sort))
@@ -78,10 +80,12 @@ if [[ -n "$from" ]]; then
   apps_of "$image" | in_backend bash -c 'cat > sites/apps.txt'
 fi
 
+# REQ-001-D116, REQ-001-D121
 step "Migrate"
 in_backend bench --site "$site" migrate
 
 if [[ -n "$from" ]]; then
+  # REQ-001-D116
   added=$(comm -13 <(apps_of "$from" | sort) <(apps_of "$image" | sort))
   for app in $(apps_of "$image"); do
     if grep -qxF "$app" <<<"$added"; then
@@ -93,6 +97,7 @@ fi
 
 # What a user does before moving to a new tag (guide, "Move to a new tag"):
 # the image's MariaDB client against the server, and the files.
+# REQ-001-D121
 step "Back up and restore"
 in_backend bash -ec "
   bench --site $site backup --with-files
