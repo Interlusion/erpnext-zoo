@@ -2,8 +2,8 @@
 
 | Meta | Value |
 |:-----|:------|
-| **Status** | Accepted |
-| **Version** | 0.1 |
+| **Status** | Baselined |
+| **Version** | 0.2 |
 | **Date** | 2026-12-22 |
 | **Code** | ZOO |
 
@@ -45,7 +45,7 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 ## Terms
 
-- **Inputs**: the files that determine the image's content: `apps.json`, the settings in `build.env`, the `Containerfile` (without comments, with its parser directives), `scripts/build.sh` (without comments) and `resources/` (canonical list: `scripts/bench-hash.sh`). Workflows, checks and docs are not inputs.
+- **Inputs**: the files that determine the image's content: `apps.json`, the settings in `build.env`, the `Containerfile` (without comments, with its parser directives), `scripts/build.sh` (without comments), `resources/` and the notices in `LICENSES/saxonche/`, both with their comments (canonical list: `scripts/bench-hash.sh`). Workflows, checks and docs are not inputs.
 - **Published**: pushed to `ghcr.io/interlusion/erpnext-zoo`.
 - **Main tag**: a tag published from the main line, `<ERPNext version>-<hash>`; **pull-request tag**: `pr-<ERPNext version>-<hash>`.
 
@@ -135,9 +135,9 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 #### REQ-001-PRS-F001: Exact pins
 
-**Description**: The pipeline SHALL reject:
+**Description**: The pipeline SHALL reject, with a message naming the entry:
 - an app pinned to anything other than a `vX.Y.Z` tag or a full commit SHA;
-- an app list that doesn't start with ERPNext or lists an app twice;
+- an app list that doesn't start with ERPNext or lists an app twice, also when the two differ in case;
 - an ERPNext pin that is not a `vX.Y.Z` tag;
 - a framework or base image version that is not an exact `vX.Y.Z` tag;
 - a base image without a sha256 digest;
@@ -147,118 +147,172 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 **Related URS**: REQ-001-URS-F001
 
 **Definition of Done**:
-- Each violation fails with a message naming the entry.
-- Verification: test (`tests/scripts.sh`, one case per violation).
-- Evidence: `scripts/check-pins.sh` output; `tests/scripts.sh` output in the check job.
+- An app pinned to a branch: rejected, the message naming the pin.
+- An app pinned to a shortened commit SHA: rejected, the message naming the pin.
+- An app pinned to a full commit SHA: accepted.
+- An app list that starts with another app: rejected, the message naming the first entry.
+- An app listed twice, once in capitals: rejected, the message naming the app.
+- ERPNext pinned to a full commit SHA: rejected, the message naming ERPNext.
+- A framework version that is a branch: rejected, the message naming the setting.
+- A version of `frappe/base`, or of `frappe/build`, that is a branch: rejected, the message naming the setting.
+- `frappe/base`, or `frappe/build`, without a sha256 digest: rejected, the message naming the setting.
+- Frappe 15 with ERPNext 16: rejected, the message naming both versions.
+- An app on a release tag of another major version than Frappe's: rejected, the message naming the app.
+- An app with a version line of its own on another major version: accepted.
+- Verification: test
+- Evidence: `tests/scripts.sh`, `scripts/check-pins.sh` output in the check job
 
 #### REQ-001-PRS-F002: Tag from the inputs
 
-**Description**: The tag SHALL be the ERPNext version followed by the first 16 hex characters of a sha256 over the inputs, so that any change to an input changes the tag and a change to anything else doesn't.
+**Description**: The tag SHALL be the ERPNext version followed by a hyphen and the first 16 hex characters of a sha256 over the inputs, so that any change to an input changes the tag and a change to anything else doesn't.
 
 **Related URS**: REQ-001-URS-F002
 
 **Definition of Done**:
+- The tag is the ERPNext version without its `v`, a hyphen and 16 hex characters.
 - Changing an app pin changes the tag.
 - Changing a `build.env` setting changes the tag.
-- Changing a non-comment line or parser directive of the `Containerfile` changes the tag.
-- Changing a non-comment line of `scripts/build.sh` changes the tag.
-- Changing a file in `resources/` changes the tag.
-- Changing a comment doesn't change the tag.
+- Changing a line of the `Containerfile` that is no comment changes the tag.
+- Changing a parser directive of the `Containerfile` changes the tag.
+- Changing a line of `scripts/build.sh` that is no comment changes the tag.
+- Changing a file in `resources/`, be it a comment, changes the tag.
+- Changing a file in `LICENSES/saxonche/` changes the tag; changing another licence file doesn't.
+- Changing a comment in the `Containerfile`, in `scripts/build.sh` or in `build.env` doesn't change the tag.
 - Changing a doc doesn't change the tag.
 - Changing a check doesn't change the tag.
 - Changing a workflow doesn't change the tag.
-- Verification: test (`tests/scripts.sh`).
-- Evidence: `tests/scripts.sh` output in the check job.
+- Verification: test
+- Evidence: `tests/scripts.sh`
 
 #### REQ-001-PRS-F003: Published tags are never replaced
 
-**Description**: The pipeline:
-- SHALL build a tag only when it isn't published;
-- SHALL check again right before the push that the tag doesn't exist;
-- SHALL stop when the registry can't be queried.
+**Description**:
+- **Build**: The pipeline SHALL build a tag only when it isn't published. A manual run on another branch than the main line MAY build a published tag again, as it never pushes (REQ-001-PRS-F005).
+- **Before the push**: The pipeline SHALL check again right before the push that the tag doesn't exist, and SHALL NOT push when it does or when that check fails.
+- **Registry**: The pipeline SHALL stop when the registry can't be queried.
 
 **Related URS**: REQ-001-URS-F002
 
 **Definition of Done**:
-- A tag that exists never leads to a push.
-- A lookup that fails never leads to a push.
-- Verification: test (`tests/scripts.sh`: lookup of an existing tag, a missing tag and a failing registry) and inspection of a main-line run for a published tag.
-- Evidence: `tests/scripts.sh` output; run logs.
+- Build: A main-line run for a published tag builds and pushes nothing.
+- Build: A pull request whose pull-request tag is published builds and pushes nothing.
+- Before the push: A tag published since the run began isn't pushed, and the run fails.
+- Before the push: A failed lookup right before the push pushes nothing, and the run fails.
+- Registry: A failed lookup at the start of a run fails it before it builds.
+- Registry: A failed lookup is never reported as a missing tag.
+- Verification: test
+- Evidence: `tests/scripts.sh`
 
 #### REQ-001-PRS-F004: Pre-publication smoke test
 
 **Description**:
 - **Checks**: Before publishing, the pipeline SHALL run the built image and check:
-  - every app is installed, importable and at its pinned version;
+  - every app is installed and importable, and at its pinned version where the pin is a release tag;
   - `sites/apps.txt` lists frappe and the apps of `apps.json` in their order;
   - the framework's requirements hold (REQ-001-PRS-NF001), and so do those of every other installed package;
+  - importing the apps and Haflinger doesn't load saxonche, and the image carries the notices compiled for the version of saxonche it holds ([ADR-006](../arc42/adr/ADR-006-saxonche-in-the-image.md));
   - the user has uid 1000;
   - the bench, `sites/`, `sites/apps.txt` and frappe's app belong to group 0 with the owner's rights;
-  - the baked assets, `env/bin/gunicorn`, `apps/frappe/socketio.js` with its Node packages, the entrypoint and start scripts exist;
+  - the baked assets, outside `sites/`, `env/bin/gunicorn`, `apps/frappe/socketio.js` with its Node packages, the entrypoint and start scripts exist;
   - no frontend inside an app keeps its `node_modules`, nor an app's own `node_modules` esbuild, typescript or lucide-static;
   - `bench`, `node`, `nginx-entrypoint.sh`, `wait-for-it`, `jq`, `mariadb` and `gs` are on the PATH;
   - frappe/base's Chromium headless shell runs;
   - a PDF/A-3 conversion succeeds (REQ-001-PRS-F007).
+- **Output**: The smoke test SHALL print one line per check, a failed one's starting with `FAIL`.
 - **Failure**: A failed check SHALL stop the run before the push.
+- **Changed tests**: A pull request that changes the smoke test or the site test (REQ-001-PRS-F013) but not the inputs SHALL run both on the published image.
 
 **Related URS**: REQ-001-URS-F003
 
 **Definition of Done**:
-- Checks: The smoke test prints one line per check.
-- Checks, Failure: The smoke test exits non-zero on any failure.
-- Verification: test (against the built image, and against it with an app removed from `sites/apps.txt`, which must fail).
-- Evidence: smoke-test output in the build log.
-- A pull request that changes the smoke or site test but not the inputs runs them on the published image.
+- Checks: Every app imports, and has the version of its release tag.
+- Checks: `sites/apps.txt` lists frappe first, then as many apps as `apps.json` has, each with the version pinned at its place.
+- Checks: Every requirement of every installed package other than the framework is installed in a version it allows.
+- Checks: saxonche isn't loaded once every app and Haflinger are imported.
+- Checks: The notices name the version of saxonche that is installed.
+- Checks: The user has uid 1000.
+- Checks: The bench, `sites/`, `sites/apps.txt` and frappe's app belong to group 0, with the owner's rights.
+- Checks: The baked assets are in the bench's `assets/`, and `sites/assets` doesn't exist.
+- Checks: `env/bin/gunicorn`, `apps/frappe/socketio.js` and its package `socket.io` exist, and the entrypoint and start scripts are executable.
+- Checks: No frontend inside an app has a `node_modules`.
+- Checks: No app's own `node_modules` holds esbuild, typescript or lucide-static, at any depth.
+- Checks: `bench`, `node`, `nginx-entrypoint.sh`, `wait-for-it`, `jq`, `mariadb` and `gs` are each on the PATH.
+- Checks: frappe/base's Chromium headless shell prints its version.
+- Checks, Output, Failure: The built image with its last app taken out of `sites/apps.txt` fails the smoke test, with a line that starts with `FAIL`.
+- Failure: The push comes after the smoke test in the same job, which ends at the first failure. (inspection)
+- Changed tests: A pull request that changes the smoke test, the site test, or the site test's database or Redis runs the tests on main's image of its inputs, or else on its pull-request image, and builds and pushes nothing.
+- Changed tests: A pull request that changes docs, or the image of a linter, runs neither test.
+- Verification: test and inspection
+- Evidence: smoke-test output in the build log, the build log of the broken image, `tests/scripts.sh`
 
 #### REQ-001-PRS-F005: Publication rules
 
 **Description**:
-- **Push**: The pipeline SHALL push a main tag only from the main line, a pull-request tag only for a pull request whose branch is in the repository, and nothing for a pull request from a fork or a manual run on another branch.
-- **Build**: A pull request whose inputs the main line has published SHALL build nothing.
+- **Push**: The pipeline SHALL push a main tag only from the main line, a pull-request tag only for a pull request whose branch is in the repository, and nothing for a pull request from a fork or a manual run on another branch; it SHALL build and test these too.
+- **Build**: A pull request whose inputs the main line has published SHALL build and push nothing.
 
 **Related URS**: REQ-001-URS-F004
 
 **Definition of Done**:
-- Push: A main-line run for new inputs pushes `<tag>`.
-- Push: A pull request from a branch pushes `pr-<tag>`.
-- Push: A fork's pull request builds and tests without pushing.
-- Push: A manual run on a branch builds and tests without pushing.
-- Build: A pull request that changes only docs builds nothing.
-- Verification: inspection of one run of each kind.
-- Evidence: GitHub Actions run logs.
+- Push: A main-line run for new inputs, also one started by hand, builds, tests and pushes `<tag>`.
+- Push: A pull request from a branch, with new inputs, builds, tests and pushes `pr-<tag>`.
+- Push: A fork's pull request with new inputs builds and tests without pushing.
+- Push: A manual run on another branch builds and tests without pushing.
+- Build: A pull request that changes only docs builds and pushes nothing.
+- Verification: test
+- Evidence: `tests/scripts.sh`, GitHub Actions run logs
 
 #### REQ-001-PRS-F006: Weekly update report
 
 **Description**:
-- **List**: A scheduled job SHALL run weekly and list each pin, including frappe_docker, with its latest release within the same major version, and each base image's pinned digest with its tag's current one, in a single issue, which it updates or closes.
-- **Result**: A base image whose tag has a new digest is due. The job SHALL fail when an update is due (REQ-001-URS-F005) or a lookup failed, and pass otherwise.
+- **List**: A scheduled job SHALL run weekly and list each pin, including frappe_docker, with its latest release within the same major version, and each base image's pinned digest with its tag's current one. An app pinned to a commit SHALL be listed for checking by hand.
+- **Issue**: The job SHALL keep the list in a single issue while a newer release exists, opened or updated by each run, and SHALL close it when everything is current.
+- **Result**: The job SHALL fail when an update is due (REQ-001-URS-F005) or a lookup failed, and pass otherwise. A base image whose tag has a new digest is due too.
 
 **Related URS**: REQ-001-URS-F005
 
 **Definition of Done**:
-- Result: An outdated app pin fails the job.
-- List, Result: An ERPNext pin younger than 30 days with a newer release passes and is listed.
-- Result: An ERPNext pin older than 30 days fails.
-- Result: A base image re-pushed under its tag fails.
-- Result: Blocked network access fails.
-- Verification: test (`tests/scripts.sh`, with stubbed lookups).
-- Evidence: `tests/scripts.sh` output; the issue on GitHub.
+- List: The job is scheduled once a week. (inspection)
+- List: The list has Frappe, every app of `apps.json`, `frappe/base`, `frappe/build` and frappe_docker, each with its pin and its latest release.
+- List: The list has the pinned digest of `frappe/base` and of `frappe/build`, each with its tag's current one.
+- List, Result: A release of the next major version isn't listed as an update, and the job passes.
+- Issue: A newer release, no issue open: one is opened.
+- Issue: A newer release, the issue open: it is updated, and no second one opened.
+- Issue: Everything current, the issue open: it is closed.
+- List, Result: An app with a newer release: marked due, and the job fails.
+- List, Result: An ERPNext pin of 30 days with a newer release: listed as an update with its age, and the job passes.
+- Result: An ERPNext pin of 31 days with a newer release: the job fails.
+- List, Result: A base image pushed again under its tag: marked due, and the job fails.
+- Result: A failed lookup of a release, or of the ERPNext pin's age: the job fails, and the update isn't called due.
+- Verification: test and inspection
+- Evidence: `tests/scripts.sh`, the issue on GitHub
 
 #### REQ-001-PRS-F014: Bump pull request
 
 **Description**:
-- **Bump**: When an update is due, the weekly job SHALL open or refresh one pull request from a fixed branch that bumps each due app to its latest release within the major version and a due ERPNext together with the Frappe release its official image was built with, the base images of that Frappe release by digest and `BENCH_BUILD` 1, with the README's table; and SHALL start the build and tests on it. It SHALL NOT bump ERPNext when that Frappe release can't be found.
-- **By hand**: Where the weekly job may not open the pull request, the update issue SHALL link it for opening by hand.
-- **Others' commits**: The weekly job SHALL NOT overwrite a commit on the fixed branch that it didn't make.
+- **Bump**: When an update is due, the weekly job SHALL open or refresh one pull request from a fixed branch, and SHALL start the build and tests on it. The pull request SHALL bump, with the README's table:
+  - each due app to its latest release within the major version;
+  - a due ERPNext to its latest release within the major version, together with the Frappe release its official image was built with, the base images of that Frappe release by digest and `BENCH_BUILD` 1;
+  - a base image that was pushed again to its tag's current digest.
+- **Unknown Frappe**: The job SHALL NOT bump ERPNext when that Frappe release can't be found, and SHALL say so in the list.
+- **By hand**: Where the organisation doesn't let the job open pull requests, the update issue SHALL link a page that opens it from the branch.
+- **Others' commits**: The job SHALL NOT overwrite a commit on that branch that it didn't make.
 
 **Related URS**: REQ-001-URS-F005
 
 **Definition of Done**:
-- Bump: The bumped inputs pass `scripts/check-pins.sh`.
-- Bump: An ERPNext without a known Frappe release stays and is named in the report.
+- Bump: A due app is pinned to its latest release within the major version.
+- Bump: A due ERPNext is pinned to its latest release, Frappe and both base images to the Frappe release its official image was built with, the base images with new digests, and `BENCH_BUILD` is 1.
+- Bump: A base image pushed again keeps its tag and gets the current digest.
+- Bump: The bumped inputs pass the checks of REQ-001-PRS-F001 and REQ-001-PRS-F010, also with an app whose repository's name differs from its own by a hyphen.
 - Bump: Nothing due changes nothing.
-- Verification: test (`tests/scripts.sh`, with stubbed registries) and inspection of one pull request.
-- Evidence: `tests/scripts.sh` output; the pull request.
+- Bump: No pull request open: one is opened from the fixed branch, which changes only the pins and the README, and the build is started on it.
+- Bump: The pull request open: the branch and the pull request's text are refreshed, and no second one opened.
+- Unknown Frappe: ERPNext keeps its pin, the list says why, and the other due bumps are made.
+- By hand: A pull request that can't be opened: the issue links the page that opens it from the branch.
+- Others' commits: A commit by someone else on the branch: nothing is pushed, and no pull request opened or changed.
+- Verification: test
+- Evidence: `tests/scripts.sh`, the pull request
 
 #### REQ-001-PRS-F007: PDF/A conversion available
 
@@ -267,119 +321,167 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 **Related URS**: REQ-001-URS-F006
 
 **Definition of Done**:
-- The smoke test finds the app's two files.
-- The smoke test converts a PDF that way and finds the PDF/A-3 identification and the output intent.
-- Verification: test.
-- Evidence: smoke-test output.
+- A PDF converted in the image that way, with the app's two files, has the PDF/A-3 identification and an output intent.
+- Verification: test
+- Evidence: smoke-test output
 
 #### REQ-001-PRS-F008: Attestations
 
-**Description**: Every published tag SHALL have a signed provenance attestation and a signed CycloneDX SBOM attestation, stored in the registry with the image.
+**Description**: Every published tag SHALL have a signed provenance attestation and a signed CycloneDX SBOM attestation, stored in the registry with the image. A user can check a main tag's with `gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> --repo Interlusion/erpnext-zoo --source-ref refs/heads/main`, and the SBOM's with `--predicate-type https://cyclonedx.org/bom` besides.
 
 **Related URS**: REQ-001-URS-F007
 
 **Definition of Done**:
-- `gh attestation verify oci://ghcr.io/interlusion/erpnext-zoo:<tag> --repo Interlusion/erpnext-zoo --source-ref refs/heads/main` succeeds for a main tag, with and without `--predicate-type https://cyclonedx.org/bom`.
-- Verification: test, run by the pipeline on every pushed digest right after signing.
-- Evidence: the attest job's log.
+- That command, with the git ref of the run, verifies the provenance of every pushed digest right after signing.
+- That command, with the git ref of the run and the SBOM's predicate type, verifies the SBOM of every pushed digest right after signing.
+- The registry lists both attestations as referrers of a published image. (inspection)
+- Verification: test and inspection
+- Evidence: the attest job's log, the registry's referrers of a published image
 
 #### REQ-001-PRS-F009: Vulnerability scan
 
 **Description**:
 - **Scan**: Every build SHALL scan the image for known vulnerabilities, and a weekly job SHALL scan the main line's published image again.
-- **Results**: The results SHALL go to the repository's code scanning without failing the run.
+- **Results**: The results of a build that publishes and of the weekly job SHALL go to the repository's code scanning; those of every build SHALL be in its log, high and critical ones only. Findings SHALL NOT fail the run.
+- **Fixes**: The weekly job SHALL list the packages with a high or critical vulnerability that has a fix, those with a critical one first, each with where it comes from, and SHALL count those a rebuild can update. It SHALL fail when the scan has no results to list from.
 
 **Related URS**: REQ-001-URS-F008
 
 **Definition of Done**:
-- Scan, Results: Code scanning shows the scanner's results for the main line, dated by the last build or weekly scan.
-- Verification: inspection.
-- Evidence: the repository's code scanning page; the Build and Scan run logs.
+- Scan, Results: Code scanning shows the results of the last build that published. (inspection)
+- Scan, Results: Code scanning shows the results of the last weekly job, dated by it. (inspection)
+- Results: A build and a weekly job with findings pass. (inspection)
+- Fixes: A Debian package, a Python package, an app's Node package, one of `frappe/base`'s npm and a program in Go are each listed with where they come from, the copies of a package in one row.
+- Fixes: A package with a critical vulnerability is listed first.
+- Fixes: A vulnerability without a fix, or below high, isn't listed.
+- Fixes: The list says how many packages there are and how many of them a rebuild can update.
+- Fixes: A scan that found nothing: the list says none.
+- Fixes: A scan report without results: the job fails.
+- Verification: test and inspection
+- Evidence: `tests/scripts.sh`, the repository's code scanning page, the Build and Scan run logs
 
 #### REQ-001-PRS-F010: Versions in the README
 
-**Description**:
-- **Table**: The README SHALL list the main line's exact versions of Frappe, every app, the base images and frappe_docker.
-- **Check**: The pipeline SHALL fail when the README's versions differ from the inputs.
+**Description**: The README SHALL list the main line's exact versions of Frappe, every app, the base images and frappe_docker, and the pipeline SHALL fail when they differ from the inputs.
 
 **Related URS**: REQ-001-URS-F001
 
 **Definition of Done**:
-- Table, Check: A README version that differs from `apps.json` or `build.env` fails the check.
-- Table, Check: An app missing from the table fails the check.
-- Verification: test.
-- Evidence: `scripts/check-pins.sh` output.
+- An app's version in the README that differs from its pin fails the check, the message naming the app.
+- Frappe's version in the README that differs from its pin fails the check.
+- A base image's version in the README that differs from its pin fails the check.
+- frappe_docker's version in the README that differs from the `Containerfile`'s fails the check.
+- An app missing from the README's table fails the check, the message naming the app.
+- An app in the README's table that `apps.json` doesn't list fails the check.
+- Verification: test
+- Evidence: `tests/scripts.sh`, `scripts/check-pins.sh` output
 
 #### REQ-001-PRS-F011: Pull-request tags expire
 
 **Description**:
 - **Delete**: A monthly job SHALL delete pull-request tags older than 30 days together with their attestations.
-- **Keep**: The monthly job SHALL NOT delete a main tag or anything a kept tag refers to.
+- **Keep**: The job SHALL NOT delete a main tag or anything a kept tag refers to. An image with a pull-request tag and another tag is kept, with a warning.
 - **Failure**: A failed lookup SHALL stop the job before the first deletion.
 
 **Related URS**: REQ-001-URS-F004
 
 **Definition of Done**:
-- Delete: An old `pr-` image, its `sha256-<digest>` referrers index and the attestations it lists are deleted.
-- Delete, Keep: A younger `pr-` image stays.
-- Keep: A version with a main tag stays.
-- Keep: Attestations a kept index lists stay.
-- Failure: A failed manifest lookup deletes nothing.
-- Verification: test (`tests/scripts.sh`, with a stubbed packages API) and inspection of one scheduled run.
-- Evidence: `tests/scripts.sh` output; the Cleanup run log.
+- Delete: The job is scheduled once a month. (inspection)
+- Delete: A `pr-` image of 31 days, its `sha256-<digest>` referrers index and the attestations only that index lists are deleted.
+- Keep: A `pr-` image of 29 days stays.
+- Keep: A main tag stays, however old, and so does an image with a main tag and a `pr-` tag, with a warning.
+- Keep: An attestation that a kept index lists too stays.
+- Failure: A failed lookup of the package's versions deletes nothing, and the job fails.
+- Failure: A failed lookup of a manifest deletes nothing, and the job fails.
+- Verification: test and inspection
+- Evidence: `tests/scripts.sh`, the Cleanup run log
 
 #### REQ-001-PRS-F012: Releases
 
 **Description**:
 - **Release**: The pipeline SHALL create a GitHub release for every published main tag, named like it, on the commit the image was built from. Every main-line run SHALL create the release of the tag of its current inputs if that tag has none, also when the run built nothing.
-- **Notes**: The release SHALL have notes generated from the inputs:
-  - the image reference with digest,
-  - the attestation check,
-  - the versions changed since the previous release with a link to the steps for moving a site,
-  - and the merged pull requests.
-- **Limits**: The pipeline SHALL create no release for a `pr-` tag or for an image whose attestations (REQ-001-PRS-F008) don't verify, leave an existing release unchanged, and mark only the release of the main line's current inputs as the latest.
+- **Notes**: The release's notes SHALL hold:
+  - the image reference with digest;
+  - the attestation check;
+  - the versions changed since the previous release, a base image pushed again among them;
+  - what to do on a site about an app that is new or removed, and a link to the steps for moving a site;
+  - the merged pull requests.
+- **Limits**: The pipeline SHALL create no release for a `pr-` tag, for an image whose attestations (REQ-001-PRS-F008) don't verify, or for one built from a commit outside the main line's history; SHALL leave an existing release unchanged; and SHALL mark only the release of the main line's current inputs as the latest.
 
 **Related URS**: REQ-001-URS-F009
 
 **Definition of Done**:
-- Release: A main run that publishes a tag creates its release.
-- Release, Limits: A later main run with the same inputs creates the release if it is missing and changes nothing otherwise.
-- Limits: A pull request creates no release.
-- Notes: The notes list exactly the pins that differ between the two releases' commits.
-- Verification: test (`tests/scripts.sh`: `scripts/release.sh` with a stubbed registry and `gh`) and inspection of one release.
-- Evidence: `tests/scripts.sh` output; the Releases page.
+- Release: A published main tag without a release gets one, named like it, on the commit the image was built from.
+- Release: A main-line run that built nothing goes on to the release. (inspection)
+- Notes: The notes name the image with its digest, and the attestation check.
+- Notes: The notes list exactly the pins that differ between the two releases' commits: a changed app, `BENCH_BUILD`, a new digest under the same tag and an added app, and no unchanged pin.
+- Notes: An added app is named as new, to be installed on each site.
+- Notes: A removed app is named as removed, to be uninstalled first.
+- Notes: The notes link the guide's section on moving a site, which exists.
+- Notes: The notes hold the pull requests merged since the previous release.
+- Limits: A `pr-` tag gets no release.
+- Limits: A pull request's run doesn't start the release. (inspection)
+- Limits: An image whose provenance, or whose SBOM, doesn't verify gets no release, and the run fails.
+- Limits: An image built from a commit outside the history gets no release, and the run fails.
+- Limits: A tag that has a release: nothing is created or changed.
+- Limits: The release of the current inputs is marked as the latest; one of earlier inputs isn't.
+- Verification: test and inspection
+- Evidence: `tests/scripts.sh`, the Releases page
 
 #### REQ-001-PRS-F013: Pre-publication site test
 
 **Description**:
 - **Stack**: Before publishing, the pipeline SHALL run the built image as frappe_docker's deployment does (MariaDB, Redis, backend, websocket, worker, nginx).
-- **Site**: Before publishing, the pipeline SHALL:
-  - create a site with the apps of `sites/apps.txt` in their order;
-  - create a site with the last main tag published before the change, in the order of main's history, and move it to the built image (the apps the built image drops uninstalled with the previous image first, as the guide describes, then its `sites/apps.txt`, `bench migrate`, the apps it adds installed);
-  - migrate the site;
-  - back it up with its files and restore it.
-- **Checks**: Before publishing, the pipeline SHALL check on the site that:
+- **Sites**: The pipeline SHALL test two sites on it:
+  - a new one, created with the apps of `sites/apps.txt` in their order;
+  - a moved one, created with the last main tag published before the change, in the order of main's history, and moved to the built image: the apps the built image drops uninstalled with the previous image first, as the guide describes, then its `sites/apps.txt`, `bench migrate`, the apps it adds installed. Without such a tag there is no moved site.
+- **Steps**: The pipeline SHALL migrate each site, back it up with its files and restore it, and then make the checks below on it.
+- **Checks**: The pipeline SHALL check that:
   - the installed apps are those of `sites/apps.txt` in their order (apps a move installed afterwards last);
   - no custom field links to a missing DocType;
-  - a document prints as PDF with the site's default generator and the image's Chromium (`chromium_path`, as frappe_docker's configurator sets it) without Frappe downloading one;
+  - a document prints as PDF with the site's default generator, which uses the image's Chromium (`chromium_path`, as frappe_docker's configurator sets it), without Frappe downloading one;
   - a Website Theme compiles against Bootstrap;
   - a background job runs;
   - every app's realtime handlers load;
   - nginx serves a page, the API, a bundle of each app with assets, every library under `node_modules` the bundles name (and the directories they name exist), the icons and logos the apps' hooks name, and the Socket.IO handshake.
-- **E-invoice**: Before publishing, the pipeline SHALL check on the site that:
+- **E-invoice**: The pipeline SHALL check that:
   - a German company's sales invoice, submitted with the profile EN 16931, gets a ZUGFeRD PDF that prints the invoice and holds its XML;
   - the XML passes the official rules and one with a wrong total doesn't;
   - this PDF, uploaded through nginx as a received e-invoice, is read and checked by the worker.
-- **Failure**: A failed step SHALL stop the run before the push.
+- **Output**: The site test SHALL print one line per check, and the services' logs when a step failed.
+- **Failure**: A failed step SHALL stop the run before the push, and so SHALL a failed lookup of the previous tag.
 
 **Related URS**: REQ-001-URS-F003
 
 **Definition of Done**:
-- Checks, E-invoice: `scripts/site-test.sh` prints one line per check.
-- `scripts/site-test.sh` prints the services' logs on failure.
-- Stack, Site, Checks, E-invoice, Failure: `scripts/site-test.sh` exits non-zero on any failure.
-- Verification: test.
-- Evidence: site-test output in the build log.
+- Stack, Sites: A new site with the image's apps is created on the running services.
+- Sites: A site created with the previous main tag loses the dropped apps, is migrated on the built image and gets the added ones.
+- Sites: The previous tag is that of the last commit on main's first-parent history whose tag is published, not the last by version.
+- Sites: A commit whose tag wasn't published is passed over.
+- Sites: A change that keeps the tag starts from the tag before it, not from its own.
+- Sites: No other published main tag in the history: none is named.
+- Steps: `bench migrate`, a backup with files and its restore succeed on each site, before the checks.
+- Checks: The installed apps are those of `sites/apps.txt` in their order, those a move installed afterwards last.
+- Checks: Every custom field of a type that links names a DocType that exists.
+- Checks: A document prints as PDF, and the bench holds no downloaded Chromium afterwards.
+- Checks: A Website Theme that uses a variable of Bootstrap compiles, and nginx serves its rules.
+- Checks: A job on the short queue finishes.
+- Checks: Each app's realtime handlers load in Node.js.
+- Checks: nginx serves the login page, and the API answers a ping.
+- Checks: Every bundle the assets' manifest names exists, and nginx serves one of each app that has any.
+- Checks: nginx serves every library under `node_modules` the bundles name, and the directories they name exist; finding none fails.
+- Checks: nginx serves every icon and logo the apps' hooks name; finding none fails.
+- Checks: The Socket.IO handshake succeeds through nginx.
+- E-invoice: A German company's sales invoice with the profile EN 16931 is submitted and gets a PDF.
+- E-invoice: The PDF prints the invoice's number, customer and total, and its XML names the same number and customer.
+- E-invoice: The XML passes the official rules.
+- E-invoice: The XML with a wrong total fails the official rules.
+- E-invoice: The PDF, uploaded through nginx as a received e-invoice, is read by the worker with the invoice's number and no blocking finding.
+- Output: A log of the site test has one line per check, and that of a failed one the services' logs. (inspection)
+- Failure: The push comes after both sites' tests in the same job, which ends at the first failure. (inspection)
+- Failure: A failed registry lookup of the previous tag, or a history that ends before one is found, fails.
+- Verification: test and inspection
+- Evidence: site-test output in the build log, `tests/scripts.sh`
 
 ## PRS — Non-Functional
 
@@ -387,14 +489,15 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 
 **Description**:
 - **Cap**: The build SHALL cap an app's dependency where its range would move a framework requirement, each cap listed in the `Containerfile` header.
-- **Check**: The smoke test SHALL check every requirement the framework declares for the image's platform.
+- **Check**: The smoke test (REQ-001-PRS-F004) SHALL check every requirement the framework declares for the image's platform.
 
 **Related URS**: REQ-001-URS-NF001
 
 **Definition of Done**:
-- Cap, Check: Every Frappe requirement is installed in a version its specifier allows.
-- Verification: test.
-- Evidence: the "Frappe's requirements satisfied" line of the smoke test.
+- Cap, Check: Every requirement Frappe declares for the image's platform is installed in a version its specifier allows.
+- Cap: The `Containerfile` header lists every cap the build sets, or there is none. (inspection)
+- Verification: test and inspection
+- Evidence: the "Frappe's requirements satisfied" line of the smoke test, the `Containerfile` header
 
 #### REQ-001-PRS-NF002: amd64 image
 
@@ -403,9 +506,9 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 **Related URS**: REQ-001-URS-NF002
 
 **Definition of Done**:
-- The published image's platform is linux/amd64.
-- Verification: inspection (`docker buildx imagetools inspect`).
-- Evidence: registry metadata.
+- The registry names linux/amd64 as the published image's platform. (inspection)
+- Verification: inspection
+- Evidence: registry metadata (`docker buildx imagetools inspect`)
 
 #### REQ-001-PRS-NF003: No site details
 
@@ -416,20 +519,20 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 **Related URS**: REQ-001-URS-NF003
 
 **Definition of Done**:
-- Scanning: The repository's security settings show secret scanning and push protection on.
-- Review: A search of the repository for the hostnames and company names of its known users finds nothing.
-- Verification: inspection.
-- Evidence: the settings page; the search output in the pull request.
+- Scanning: The repository's security settings show secret scanning and push protection on. (inspection)
+- Review: A search of the repository for the hostnames and company names of its known users finds nothing. (inspection)
+- Verification: inspection
+- Evidence: the settings page, the search output in the pull request
 
 ## Acceptance Criteria Summary
 
-- `scripts/check-pins.sh` rejects every kind of loose pin and a README table that differs from the inputs.
+- The pipeline rejects every kind of loose pin and a README table that differs from the inputs.
 - The tag changes with every input and with nothing else.
 - No run pushes a tag that exists or that it couldn't look up; forks never push.
-- The smoke test fails on a missing app, a wrong version, a broken requirement of Frappe or another package, a missing tool or a failed PDF/A-3 conversion.
-- No image is published whose site can't be created, migrated from the previous main tag, printed from or served.
+- The smoke test fails on a missing app, a wrong version, a broken requirement of Frappe or another package, a missing tool, saxonche without its notices or a failed PDF/A-3 conversion.
+- No image is published whose site can't be created, migrated from the previous main tag, backed up and restored, printed from or served, or can't make and receive an e-invoice.
 - Every published tag verifies with `gh attestation verify`, for provenance and SBOM.
-- Code scanning shows current findings for the main line.
+- Code scanning shows current findings for the main line, and the weekly scan lists those with a fix.
 - The weekly report lists every newer release and fails only when an update is due or a lookup failed; what is due arrives as one pull request.
 - Pull-request tags older than 30 days are deleted with their attestations; main tags never.
 - Every main tag has a release with generated notes; `pr-` tags have none.
