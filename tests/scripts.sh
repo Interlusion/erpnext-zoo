@@ -2,7 +2,8 @@
 # shellcheck disable=SC2016,SC2015  # sed expressions and Markdown in single
 # quotes; `ok` always succeeds, so `test && ok || bad` is an if-else.
 # Tests of the scripts that decide what is built, published, released and
-# deleted, without network or registry: each case runs a script in a scratch
+# deleted, and of the workflow steps that decide it themselves, without network
+# or registry: each case runs a script or a step's commands in a scratch
 # copy of the checkout (working tree, as a git repository) with stubs for
 # docker, gh, curl, sleep and `git ls-remote` on the PATH. Prints one line
 # per check; exits 1 if any failed. Run by CI's check job and `make check`.
@@ -52,6 +53,15 @@ commit() {
   git add -A && GIT_COMMITTER_DATE="@$commit_time +0000" GIT_AUTHOR_DATE="@$commit_time +0000" \
     git -c user.name=t -c user.email=t@t commit -qm "$1"
 }
+# The commands of a workflow's step, its `run: |` block: <workflow> <step name>
+step_of() {
+  awk -v name="- name: $2" '
+    { line = $0; sub(/^ +/, "", line); indent = length($0) - length(line) }
+    line == name { found = 1; next }
+    found && !body && line == "run: |" { body = indent; next }
+    body && line != "" && indent <= body { exit }
+    body { print substr($0, body + 3) }' "$root/.github/workflows/$1"
+}
 edit() { # <file> <sed expression>
   sed -i -e "$2" "$1"
 }
@@ -72,14 +82,18 @@ mkdir -p "$STUB"
 cat > "$work/bin/sleep" <<'EOF'
 #!/bin/sh
 EOF
-# docker: $STUB/docker holds "exists", "missing" (docker manifest inspect) or
-# an error; every call is logged to $STUB/docker-calls.
+# docker: $STUB/docker holds "exists", "missing" (docker manifest inspect), an
+# error, or "refs": then those listed in $STUB/refs exist. Every call is logged
+# to $STUB/docker-calls.
 cat > "$work/bin/docker" <<'EOF'
 #!/bin/bash
 echo "$*" >> "$STUB/docker-calls"
 case "$(cat "$STUB/docker" 2>/dev/null)" in
   exists) exit 0 ;;
-  missing) echo "manifest unknown" >&2; exit 1 ;;
+  missing | refs)
+    [[ "$1" == manifest ]] || { [[ "$1" != inspect ]] || echo "x@sha256:pushed"; exit 0; }
+    grep -qxF -- "${*: -1}" "$STUB/refs" 2>/dev/null && [[ "$(cat "$STUB/docker")" == refs ]] && exit 0
+    echo "manifest unknown" >&2; exit 1 ;;
   *) echo "unauthorized: authentication required" >&2; exit 1 ;;
 esac
 EOF
@@ -126,12 +140,22 @@ EOF
 # gh api for the packages API; deletions are logged to $STUB/deleted. For the
 # releases: $STUB/released exists if the tag has one, $STUB/unattested holds
 # the predicate type that doesn't verify, calls that create go to $STUB/created.
+# For the update check: every issue, pr and workflow call is logged to
+# $STUB/gh-calls; $STUB/issue and $STUB/pr hold the open one's number, and no
+# pull request can be opened while $STUB/no-pr exists.
 cat > "$work/bin/gh" <<'EOF'
 #!/bin/bash
 [[ -f "$STUB/gh-fail" ]] && { echo "gh: HTTP 502" >&2; exit 1; }
 case "$1 $2" in
   "release view") [[ -f "$STUB/released" ]] && exit 0; echo "release not found" >&2; exit 1 ;;
   "release create") printf '%s\n' "$*" > "$STUB/created"; exit 0 ;;
+  "issue list") cat "$STUB/issue" 2>/dev/null; exit 0 ;;
+  "pr list") cat "$STUB/pr" 2>/dev/null; exit 0 ;;
+  "issue "* | "pr "* | "workflow run")
+    echo "$*" >> "$STUB/gh-calls"
+    [[ "$1 $2" == "issue edit" ]] && cp "${*: -1}" "$STUB/issue-body"
+    [[ "$1 $2" == "pr create" && -f "$STUB/no-pr" ]] && exit 1
+    exit 0 ;;
   "attestation verify") [[ ! -f "$STUB/unattested" || "$*" != *"$(cat "$STUB/unattested")"* ]]; exit ;;
 esac
 if [[ "$*" == *"-X DELETE"* ]]; then echo "${*: -1}" >> "$STUB/deleted"; exit 0; fi
@@ -139,17 +163,20 @@ cat "$STUB/versions"
 EOF
 # git ls-remote answers from $STUB/remote-<repo name>; a fetch from GitHub and
 # the date of what it fetched from $STUB/released-at (none: the fetch fails);
-# the rest is git.
+# a push is logged to $STUB/git-pushes; the rest is git.
 cat > "$work/bin/git" <<EOF
 #!/bin/bash
 if [[ "\$1" == ls-remote ]]; then
   [[ -f "\$STUB/remote-fail" ]] && exit 128
   url=\${*: -2:1}; name=\${url%/}; name=\${name%.git}; name=\${name##*/}
-  sed 's|^|0000000000000000000000000000000000000000\trefs/tags/|' "\$STUB/remote-\$name" 2>/dev/null
+  while read -r tag; do # the last argument is the pattern
+    [[ "refs/tags/\$tag" == \${*: -1} ]] && printf '%040d\trefs/tags/%s\n' 0 "\$tag"
+  done 2>/dev/null < "\$STUB/remote-\$name"
   exit 0
 fi
 case "\$*" in
   *" fetch "*https://*) [[ -f "\$STUB/released-at" ]]; exit ;;
+  *" push "*) echo "\$*" >> "\$STUB/git-pushes"; exit ;;
   *" log "*FETCH_HEAD) cat "\$STUB/released-at"; exit ;;
 esac
 exec $real_git "\$@"
@@ -202,12 +229,19 @@ pins 1 "a short commit pin" apps.json "0,/\"$pin_re\"/s//\"abc1234\"/" "abc1234"
 pins 1 "ERPNext on a commit" apps.json '0,/"v16\.[0-9]*\.[0-9]*"/s//"0123456789012345678901234567890123456789"/' "erpnext must be pinned"
 pins 1 "ERPNext not first" apps.json '0,/frappe\/erpnext/s//frappe\/erpnext_x/' "first apps.json entry"
 pins 1 "an app twice, differing in case" apps.json "s|\"$app_url\"|\"${app_url^^}\"},{\"url\": \"$app_url\", \"branch\": \"$pin\"|" "more than once"
-pins 1 "Frappe not an exact tag" build.env 's/^FRAPPE_BRANCH=.*/FRAPPE_BRANCH=version-16/' "FRAPPE_BRANCH"
-pins 1 "a base image without a digest" build.env 's/^BASE_DIGEST=.*/BASE_DIGEST=v16/' "BASE_DIGEST"
+pins 1 "Frappe not an exact tag" build.env 's/^FRAPPE_BRANCH=.*/FRAPPE_BRANCH=version-16/' "FRAPPE_BRANCH='version-16' is not an exact"
+for image in BASE BUILD; do
+  pins 1 "$image image not an exact tag" build.env "s/^${image}_TAG=.*/${image}_TAG=version-16/" "${image}_TAG='version-16' is not an exact"
+  pins 1 "$image image without a digest" build.env "s/^${image}_DIGEST=.*/${image}_DIGEST=v16/" "${image}_DIGEST='v16' is not a sha256"
+done
 pins 1 "Frappe and ERPNext of different majors" build.env 's/^FRAPPE_BRANCH=.*/FRAPPE_BRANCH=v15.90.0/' "different major"
 pins 1 "an app of another major than Frappe" apps.json "s/\"$pin_re\"/\"v1.0.0\"/" "$app v1.0.0 is not of Frappe's major"
 pins 1 "a README version that differs" README.md "/\\[$app\\]/s/| \`$pin_re\` |/| \`${pin}x\` |/" "lacks $app"
+pins 1 "a README version of Frappe that differs" README.md '/^| \[frappe\]/s/| `v[0-9.]*` |/| `v16.0.0` |/' "lacks frappe"
+pins 1 "a README base image that differs" README.md 's/`frappe\/base:v[0-9.]*`/`frappe\/base:v16.0.0`/' "doesn't name frappe/base"
+pins 1 "a README frappe_docker that differs" README.md 's/from frappe_docker `v[^`]*`/from frappe_docker `v4.0.0`/' "doesn't name frappe_docker"
 pins 1 "an app missing from the README" README.md '/\[simple_subscription\]/d' "simple_subscription"
+pins 1 "an app only the README has" README.md '/\[simple_subscription\]/a | [gone](https://github.com/x/gone) | `v16.0.0` | MIT | Gone |' "table has"
 jq '. + [{"url": "https://github.com/alyf-de/erpnext_pdf-on-submit", "branch": "0123456789abcdef0123456789abcdef01234567"}]' apps.json > "$work/a" && cp "$work/a" apps.json
 edit README.md '/\[simple_subscription\]/a | [erpnext_pdf_on_submit](https://github.com/alyf-de/erpnext_pdf-on-submit) | `0123456789abcdef0123456789abcdef01234567` | GPL-3.0 | PDF |'
 expect 0 "an app on a full commit SHA, its name with a hyphen" scripts/check-pins.sh
@@ -225,6 +259,52 @@ echo error > "$STUB/docker"
 expect 2 "a failing lookup fails closed" "$root/scripts/tag-status.sh" x:1
 grep -qx missing <<<"$out" && bad "  reported missing" || ok "  never reports missing"
 
+# --- build.yml, "Tag status" and "Push": REQ-001-PRS-F003, REQ-001-PRS-F005
+echo "== build.yml, Tag status and Push (REQ-001-PRS-F003, REQ-001-PRS-F005)"
+fresh
+git update-ref refs/remotes/origin/main HEAD
+step_of build.yml "Tag status" > "$work/tag-status"
+step_of build.yml Push > "$work/push"
+[[ -s "$work/tag-status" && -s "$work/push" ]] || bad "build.yml has no step \"Tag status\" or \"Push\""
+tag=$(scripts/bench-hash.sh --tag)
+decides() { # <description> <event> <branch's repository> <git ref> <published tags> <wanted outputs>
+  : > "$STUB/refs"; : > "$work/outputs"
+  local published
+  for published in $5; do echo "x/y:$published" >> "$STUB/refs"; done
+  expect 0 "$1" env IMAGE=x/y EVENT="$2" HEAD_REPO="$3" BASE_REF=main GITHUB_REPOSITORY=own/repo \
+    GITHUB_REF="$4" GITHUB_OUTPUT="$work/outputs" bash -eo pipefail "$work/tag-status"
+  local got
+  got=$(sed 's/^ref=x\/y:/ref=/; s/^published=x\/y:/published=/' "$work/outputs" | tr '\n' ' ')
+  [[ "$got" == "$6 " ]] && ok "  $6" || bad "  got: $got, wanted: $6"
+}
+echo refs > "$STUB/docker"
+decides "main, new inputs" push "" refs/heads/main "" "ref=$tag build=true push=true test=true published="
+decides "main, a published tag" push "" refs/heads/main "$tag" "ref=$tag build=false push=false test=false published="
+decides "a manual run on main, new inputs" workflow_dispatch "" refs/heads/main "" "ref=$tag build=true push=true test=true published="
+decides "a manual run on a branch" workflow_dispatch "" refs/heads/x "" "ref=$tag build=true push=false test=true published="
+decides "a manual run on a branch, a published tag" workflow_dispatch "" refs/heads/x "$tag" "ref=$tag build=true push=false test=true published="
+decides "a pull request from a branch" pull_request own/repo refs/pull/1/merge "" "ref=pr-$tag build=true push=true test=true published="
+decides "a pull request from a fork" pull_request fork/repo refs/pull/1/merge "" "ref=pr-$tag build=true push=false test=true published="
+decides "a pull request whose pr- tag is published" pull_request own/repo refs/pull/1/merge "pr-$tag" "ref=pr-$tag build=false push=false test=false published="
+edit README.md '1s/$/ x/'; commit "docs only"
+decides "a pull request that changes only docs" pull_request own/repo refs/pull/1/merge "$tag" "ref=pr-$tag build=false push=false test=false published="
+edit scripts/smoke-test-image.py '1s/$/ x/'; commit "a test"
+decides "a pull request that changes a test, main's image" pull_request own/repo refs/pull/1/merge "$tag" "ref=pr-$tag build=false push=false test=true published=$tag"
+decides "a pull request that changes a test, its pr- image" pull_request own/repo refs/pull/1/merge "pr-$tag" "ref=pr-$tag build=false push=false test=true published=pr-$tag"
+echo error > "$STUB/docker"
+expect fail "a failed lookup stops the run" env IMAGE=x/y EVENT=push HEAD_REPO="" BASE_REF="" GITHUB_REPOSITORY=own/repo \
+  GITHUB_REF=refs/heads/main GITHUB_OUTPUT="$work/outputs2" bash -eo pipefail "$work/tag-status"
+[[ ! -s "$work/outputs2" ]] && ok "  decides nothing" || bad "  outputs: $(cat "$work/outputs2")"
+pushes() { # <exit code> <description> <docker stub> <pushed: yes|no>
+  echo "$3" > "$STUB/docker"; rm -f "$STUB/docker-calls"
+  expect "$1" "$2" env REF="x/y:$tag" GITHUB_OUTPUT="$work/outputs" GITHUB_STEP_SUMMARY=/dev/null bash -eo pipefail "$work/push"
+  if grep -q '^push ' "$STUB/docker-calls"; then [[ $4 == yes ]]; else [[ $4 == no ]]; fi &&
+    ok "  pushed: $4" || bad "  docker calls: $(tr '\n' ';' < "$STUB/docker-calls")"
+}
+pushes 0 "a tag that is still missing is pushed" missing yes
+pushes fail "a tag published in the meantime isn't" exists no
+pushes fail "a tag whose lookup fails isn't" error no
+
 # --- tests-changed.sh ---------------------------------------------------
 echo "== tests-changed.sh"
 fresh
@@ -236,7 +316,9 @@ changed() { # <exit code> <description> <file> <sed expression>
 changed 1 "a README change isn't a test change" README.md '1s/$/ x/'
 changed 0 "the smoke test" scripts/smoke-test-image.py '1s/$/ x/'
 changed 0 "the site test's stack" scripts/site-test.compose.yaml '1s/$/ x/'
-changed 0 "the site test's MariaDB" tools/Dockerfile 's/^FROM mariadb:11\.8@sha256:[0-9a-f]*/FROM mariadb:11.8@sha256:0000000000000000000000000000000000000000000000000000000000000000/'
+for name in mariadb redis; do
+  changed 0 "the site test's $name" tools/Dockerfile "s/^FROM \(.*\)@sha256:[0-9a-f]* AS $name\$/FROM \1@sha256:$(printf %064d 0) AS $name/"
+done
 changed 1 "a lint tool isn't" tools/Dockerfile 's/^FROM \(.*\)@sha256:[0-9a-f]* AS trivy/FROM \1@sha256:0000000000000000000000000000000000000000000000000000000000000000 AS trivy/'
 expect 2 "an unknown base fails" scripts/tests-changed.sh no-such-ref
 
@@ -322,6 +404,9 @@ rm -f "$STUB"/{released,unattested,created}
 expect 0 "a tag with both attestations" scripts/release.sh "$new"
 grep -qF -- "release create $new " "$STUB/created" 2>/dev/null && grep -qF -- "--latest=true" "$STUB/created" &&
   ok "  is released, as the latest" || bad "  gh got: $(cat "$STUB/created" 2>/dev/null)"
+grep -qF -- "--target $(git rev-parse HEAD) --title $new " "$STUB/created" && ok "  named like it, on the commit it was built from" || bad "  gh got: $(cat "$STUB/created")"
+grep -qF -- "--generate-notes" "$STUB/created" && grep -qF -- "--notes-start-tag $old" "$STUB/created" &&
+  ok "  with the pull requests since the previous release" || bad "  gh got: $(cat "$STUB/created")"
 for type in slsa.dev/provenance cyclonedx.org/bom; do
   rm -f "$STUB/created"; echo "$type" > "$STUB/unattested"
   expect 1 "a tag without a verifiable $type attestation" scripts/release.sh "$new"
@@ -334,6 +419,9 @@ rm -f "$STUB/released"
 jq 'map(select(.url | endswith("an-added-app.git") | not))' apps.json > "$work/a" && cp "$work/a" apps.json
 git tag "$new"; commit "drop an app"
 third=$(scripts/bench-hash.sh --tag); git rev-parse HEAD > "$STUB/rev-$third"
+rm -f "$STUB/created"
+expect 0 "a tag whose inputs main has left" scripts/release.sh "$new"
+grep -qF -- "--latest=false" "$STUB/created" && ok "  isn't the latest" || bad "  gh got: $(cat "$STUB/created")"
 expect 0 "notes for a tag that drops an app" scripts/release.sh "$third" --dry-run
 has "  say to uninstall it first" '**an_added_app is removed**'
 echo "0000000000000000000000000000000000000000" > "$STUB/rev-$new"
@@ -380,13 +468,13 @@ rm -f "$STUB/curl-fail"
 
 # --- delete-pr-images.sh: REQ-001-PRS-F011 ------------------------------
 echo "== delete-pr-images.sh (REQ-001-PRS-F011)"
-now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+older=$(date -u -d "31 days ago" +%Y-%m-%dT%H:%M:%SZ) younger=$(date -u -d "29 days ago" +%Y-%m-%dT%H:%M:%SZ)
 cat > "$STUB/versions" <<EOF
-[{"id": 1, "name": "sha256:01", "updated_at": "2020-01-01T00:00:00Z", "metadata": {"container": {"tags": ["pr-16.0.0-a"]}}},
+[{"id": 1, "name": "sha256:01", "updated_at": "$older", "metadata": {"container": {"tags": ["pr-16.0.0-a"]}}},
  {"id": 2, "name": "sha256:02", "updated_at": "2020-01-01T00:00:00Z", "metadata": {"container": {"tags": ["sha256-01"]}}},
  {"id": 3, "name": "sha256:03", "updated_at": "2020-01-01T00:00:00Z", "metadata": {"container": {"tags": []}}},
  {"id": 4, "name": "sha256:04", "updated_at": "2020-01-01T00:00:00Z", "metadata": {"container": {"tags": []}}},
- {"id": 5, "name": "sha256:05", "updated_at": "$now", "metadata": {"container": {"tags": ["pr-16.0.0-b"]}}},
+ {"id": 5, "name": "sha256:05", "updated_at": "$younger", "metadata": {"container": {"tags": ["pr-16.0.0-b"]}}},
  {"id": 6, "name": "sha256:06", "updated_at": "2020-01-01T00:00:00Z", "metadata": {"container": {"tags": ["16.0.0-c"]}}},
  {"id": 7, "name": "sha256:07", "updated_at": "2020-01-01T00:00:00Z", "metadata": {"container": {"tags": ["sha256-06"]}}},
  {"id": 8, "name": "sha256:08", "updated_at": "2020-01-01T00:00:00Z", "metadata": {"container": {"tags": ["pr-16.0.0-c", "16.0.0-d"]}}}]
@@ -404,6 +492,10 @@ touch "$STUB/gh-fail"
 expect fail "a failed lookup stops the run" "$root/scripts/delete-pr-images.sh"
 [[ ! -f "$STUB/deleted" ]] && ok "  nothing deleted" || bad "  deleted: $(cat "$STUB/deleted")"
 rm -f "$STUB/gh-fail"
+mv "$STUB/index-sha256:07" "$work/index"; echo "not a manifest" > "$STUB/index-sha256:07"
+expect fail "a failed manifest lookup stops the run" "$root/scripts/delete-pr-images.sh"
+[[ ! -f "$STUB/deleted" ]] && ok "  nothing deleted" || bad "  deleted: $(cat "$STUB/deleted")"
+mv "$work/index" "$STUB/index-sha256:07"
 
 # --- check-updates.sh --fail: REQ-001-PRS-F006 --------------------------
 echo "== check-updates.sh (REQ-001-PRS-F006)"
@@ -423,13 +515,25 @@ erpnext=$(jq -r '.[0].branch' apps.json)
 newer=$(awk -F. '{ printf "%s.%s.%d", $1, $2, $3 + 1 }' <<<"$erpnext")
 current; released 3
 expect 0 "everything current" scripts/check-updates.sh --fail
+while read -r name; do
+  has "  lists $name" "| $name | v"
+done < <(printf '%s\n' frappe "frappe/base image" "frappe/build image" frappe_docker
+  jq -r '.[].url | sub("/+$"; "") | sub("\\.git$"; "") | split("/") | last | gsub("-"; "_")' apps.json)
+for image in base build; do
+  digest=$(sed -n "s/^${image^^}_DIGEST=sha256:\\(.\\{12\\}\\).*/\\1/p" build.env)
+  has "  lists frappe/$image's digest and its tag's" "digest | $digest | $digest |"
+done
+echo "v$(( ${pin_major#v} + 1 )).0.0" >> "$STUB/remote-$app"
+expect 0 "a release of the next major isn't an update" scripts/check-updates.sh --fail
+has "  lists the latest of the pinned one" "| $app | $pin | $pin |  |"
+current
 echo "$pin_major.99.0" >> "$STUB/remote-$app"
 expect 1 "an app with a newer release is due" scripts/check-updates.sh --fail
 has "  marks it due" "| $app | $pin | $pin_major.99.0 | update (due) |"
-current; echo "$newer" >> "$STUB/remote-erpnext"; released 3
-expect 0 "a newer ERPNext with a young pin is listed, not due" scripts/check-updates.sh --fail
-has "  lists it" "update (pin is 3 days old)"
-released 45
+current; echo "$newer" >> "$STUB/remote-erpnext"; released 30
+expect 0 "a newer ERPNext with a pin of 30 days is listed, not due" scripts/check-updates.sh --fail
+has "  lists it" "update (pin is 30 days old)"
+released 31
 expect 1 "a newer ERPNext with a pin older than 30 days is due" scripts/check-updates.sh --fail
 rm -f "$STUB/released-at"
 expect 2 "a failed lookup of the pin's age fails" scripts/check-updates.sh --fail
@@ -486,6 +590,59 @@ fi
 git reset -q --hard; current; released 3
 expect 0 "nothing due writes nothing" scripts/check-updates.sh --fail --write
 git diff --quiet && ok "  no change" || bad "  changed: $(git diff --stat)"
+
+# --- updates.yml: REQ-001-PRS-F006, REQ-001-PRS-F014 ---------------------
+echo "== updates.yml, the issue and the pull request (REQ-001-PRS-F006, REQ-001-PRS-F014)"
+step_of updates.yml "Check for newer releases" > "$work/check"
+step_of updates.yml "Pull request" > "$work/pr"
+[[ -s "$work/check" && -s "$work/pr" ]] || bad "updates.yml has no step \"Check for newer releases\" or \"Pull request\""
+runs() { # <exit code> <description> <step>: the step as the workflow runs it
+  rm -f "$STUB"/{gh-calls,git-pushes}
+  expect "$1" "$2" env TITLE="Upstream updates available" BRANCH=update/pins GH_TOKEN=t GITHUB_OUTPUT="$work/outputs" \
+    GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=own/repo bash -e "$work/$3"
+}
+called() { # <description> <text>: gh was called with it
+  grep -qF -- "$2" "$STUB/gh-calls" 2>/dev/null && ok "  $1" || bad "  $1; gh got: $(cat "$STUB/gh-calls" 2>/dev/null)"
+}
+fresh
+git update-ref refs/remotes/origin/main HEAD
+rm -f "$STUB"/{issue,pr,no-pr}
+current; released 3; echo "$newer" >> "$STUB/remote-erpnext"
+runs 0 "a newer release, no issue open" check
+called "opens one" "issue create --title Upstream updates available"
+echo 7 > "$STUB/issue"
+runs 0 "a newer release, an issue open" check
+called "updates it" "issue edit 7"
+grep -q create "$STUB/gh-calls" && bad "  opens a second one" || ok "  opens no second one"
+current
+runs 0 "everything current, an issue open" check
+called "closes it" "issue close 7"
+echo "$pin_major.99.0" >> "$STUB/remote-$app"
+: > "$work/outputs"
+runs 0 "an app is due" check
+grep -qx rc=1 "$work/outputs" && ok "  the run fails at its end (rc=1)" || bad "  outputs: $(cat "$work/outputs")"
+cp apps.json README.md report.md "$work/"
+again() { # the checkout as the check left it, on main
+  git checkout -q -f main && cp "$work/apps.json" "$work/README.md" "$work/report.md" .
+}
+runs 0 "the bump, no pull request open" pr
+called "opens one" "pr create --base main --head update/pins"
+called "starts Build on it" "workflow run build.yml --ref update/pins"
+grep -q "HEAD:refs/heads/update/pins" "$STUB/git-pushes" && ok "  pushes the branch" || bad "  no push"
+[[ "$(git diff --name-only main update/pins | tr '\n' ' ')" == "README.md apps.json " ]] && ok "  with the bump alone" || bad "  changes: $(git diff --name-only main update/pins)"
+git update-ref refs/remotes/origin/update/pins update/pins; echo 8 > "$STUB/pr"
+again; runs 0 "the bump, its pull request open" pr
+called "refreshes it" "pr edit 8"
+grep -q "HEAD:refs/heads/update/pins" "$STUB/git-pushes" 2>/dev/null && ok "  pushes the branch" || bad "  no push"
+rm -f "$STUB/pr"; touch "$STUB/no-pr"
+again; runs 0 "a pull request that may not be opened" pr
+grep -qF "https://github.com/own/repo/compare/main...update/pins" "$STUB/issue-body" && ok "  the issue links it" || bad "  the issue: $(cat "$STUB/issue-body")"
+rm -f "$STUB/no-pr"
+git checkout -q -f update/pins; echo x > a-fix; commit "a maintainer's fix"
+git update-ref refs/remotes/origin/update/pins HEAD
+again; runs 0 "a commit by others on the branch" pr
+[[ ! -f "$STUB/git-pushes" && ! -f "$STUB/gh-calls" ]] && ok "  isn't overwritten" || bad "  pushed: $(cat "$STUB/git-pushes" "$STUB/gh-calls" 2>/dev/null)"
+rm -f "$STUB/issue"
 
 echo
 if (( failed )); then echo "$failed check(s) failed"; exit 1; fi
