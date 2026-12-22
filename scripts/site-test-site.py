@@ -132,6 +132,7 @@ check(bool(sio) and sio.startswith(b"0{"), f"Socket.IO handshake through nginx (
 # In the site: the apps, a printed PDF, a background job.
 os.chdir(BENCH / "sites")
 import frappe  # noqa: E402
+from frappe.utils.print_utils import resolve_pdf_generator  # noqa: E402
 
 frappe.init(site=SITE, sites_path=".")
 frappe.connect()
@@ -161,17 +162,28 @@ images = list(frappe.get_hooks("app_include_icons"))
 images += [e.get("logo") for e in frappe.get_hooks("add_to_apps_screen") if isinstance(e, dict)]
 served({i for i in images if isinstance(i, str) and i.startswith("/assets/")}, "icons and logos the hooks name")
 
-# With Frappe's default generator, Chrome, from frappe/base's Chromium
-# (chromium_path, as frappe_docker's configurator sets it): without it, Frappe
-# downloads a Chromium of its own into the bench at the first print.
+# With the site's default generator (PlutoPrint on a site created with Frappe
+# v16.68 or later, Chrome on an older one). Frappe takes Chrome instead where
+# PlutoPrint isn't installed; that fails here.
 # REQ-001-D124
 try:
 	generator = frappe.db.get_single_value("Print Settings", "pdf_generator")
-	check(generator == "chrome", f"the default PDF generator is chrome (is {generator})")
+	used = resolve_pdf_generator()
+	check(used == generator, f"the default PDF generator {generator} is usable (Frappe takes {used})")
 	pdf = frappe.get_print("User", "Administrator", as_pdf=True)
-	check(pdf[:5] == b"%PDF-", f"User Administrator printed as PDF with {generator} ({len(pdf)} bytes)")
+	check(pdf[:5] == b"%PDF-", f"User Administrator printed as PDF with the default, {generator} ({len(pdf)} bytes)")
 except Exception as e:
-	check(False, f"print as PDF: {e!r}")
+	check(False, f"print as PDF with the default generator: {e!r}")
+
+# With Chrome, which ERPNext's own print formats name, from frappe/base's
+# Chromium (chromium_path, as frappe_docker's configurator sets it): without
+# it, Frappe downloads a Chromium of its own into the bench at the first print.
+# REQ-001-D149
+try:
+	pdf = frappe.get_print("User", "Administrator", as_pdf=True, pdf_generator="chrome")
+	check(pdf[:5] == b"%PDF-", f"User Administrator printed as PDF with chrome ({len(pdf)} bytes)")
+except Exception as e:
+	check(False, f"print as PDF with chrome: {e!r}")
 check(not (BENCH / "chromium").exists(), "no Chromium downloaded into the bench")
 
 # $primary is Bootstrap's: the theme only compiles when the import of

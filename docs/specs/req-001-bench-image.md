@@ -3,9 +3,9 @@
 | Meta | Value |
 |:-----|:------|
 | **Status** | Baselined |
-| **Version** | 0.2 |
+| **Version** | 0.3 |
 | **Date** | 2026-12-22 |
-| **Next case key** | D149 |
+| **Next case key** | D150 |
 
 ## Intended Use
 
@@ -430,7 +430,8 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 - **Checks**: The pipeline SHALL check that:
   - the installed apps are those of `sites/apps.txt` in their order (apps a move installed afterwards last);
   - no custom field links to a missing DocType;
-  - a document prints as PDF with the site's default generator, which uses the image's Chromium (`chromium_path`, as frappe_docker's configurator sets it), without Frappe downloading one;
+  - a document prints as PDF with the site's default generator, whichever Frappe set;
+  - a document prints as PDF with Chrome, which ERPNext's print formats name, from the image's Chromium (`chromium_path`, as frappe_docker's configurator sets it), without Frappe downloading one;
   - a Website Theme compiles against Bootstrap;
   - a background job runs;
   - every app's realtime handlers load;
@@ -454,7 +455,8 @@ The bench image holds the Frappe framework, ERPNext and the apps of `apps.json`,
 - D121 Steps: `bench migrate`, a backup with files and its restore succeed on each site, before the checks.
 - D122 Checks: The installed apps are those of `sites/apps.txt` in their order, those a move installed afterwards last.
 - D123 Checks: Every custom field of a type that links names a DocType that exists.
-- D124 Checks: The site's default generator is Chrome, a document prints as PDF, and the bench holds no downloaded Chromium afterwards.
+- D124 Checks: A document prints as PDF with the site's default generator, and Frappe doesn't fall back to another because the image lacks it.
+- D149 Checks: A document prints as PDF with Chrome, and the bench holds no downloaded Chromium afterwards.
 - D125 Checks: A Website Theme that uses a variable of Bootstrap compiles, and nginx serves its rules.
 - D126 Checks: A job on the short queue finishes.
 - D127 Checks: Each app's realtime handlers load in Node.js.

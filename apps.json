@@ -1,7 +1,7 @@
 [
   {
     "url": "https://github.com/frappe/erpnext",
-    "branch": "v16.63.0"
+    "branch": "v16.64.0"
   },
   {
     "url": "https://github.com/alyf-de/erpnext_germany",
@@ -13,7 +13,7 @@
   },
   {
     "url": "https://github.com/Interlusion/haflinger-saddle",
-    "branch": "v0.8.0"
+    "branch": "v0.8.1"
   },
   {
     "url": "https://github.com/alyf-de/banking",
