@@ -14,7 +14,7 @@ saxonche isn't new in the image: eu_einvoice (GPL-3.0) requires `saxonche>=12.5.
 
 The image is published on ghcr.io, so it conveys ERPNext, haflinger_saddle and saxonche together. Running them is unconditional under the GPL (sections 2 and 9); conveying them together is where the question arises.
 
-Haflinger never loads saxonche in its caller's process: a worker, a new Python interpreter started with `subprocess`, compiles and runs the stylesheets, and only text passes between them over pipes (Haflinger's ADR-010, `haflinger/_saxon.py`). The processes of ERPNext and haflinger_saddle therefore never hold Saxon's code.
+Haflinger never loads saxonche in its caller's process: a worker, a new Python interpreter started with `subprocess`, compiles and runs the stylesheets, and only text passes between them over pipes (HAFL-ADR-010, `haflinger/_saxon.py`). The processes of ERPNext and haflinger_saddle therefore never hold Saxon's code.
 
 The saxonche wheel holds no licence files or notices, although it contains, besides Saxon, the JLine 2 and XML Resolver libraries, ICU4J, GraalVM Community Edition's Native Image runtime and parts of the OpenJDK class library.
 
@@ -73,4 +73,4 @@ Revisit this decision when:
 
 - [LICENSES/saxonche/](../../../LICENSES/saxonche/README.md), [README](../../../README.md#whats-in-it)
 - [ADR-004](ADR-004-for-our-own-use.md)
-- haflinger-saddle's backlog item ITEM-002 and Haflinger's ADR-010 (in their repositories)
+- SADL-ITEM-002 (haflinger_saddle's backlog) and HAFL-ADR-010, in their repositories ([codes](../../specs/README.md#ids))

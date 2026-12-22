@@ -1,7 +1,7 @@
 """Runs inside the image (scripts/smoke-test.sh). Prints one line per check
-and exits 1 if any failed. Env: PINS (JSON list of [repository, pin], frappe
-first, then the apps.json apps in their order). An app's name can differ from
-its repository's; the build wrote the names to sites/apps.txt in this order."""
+and exits 1 if any failed. Env: PINS (JSON list of [app, pin], frappe
+first, then the apps.json apps in their order; an app's name is its
+repository's, "-" as "_")."""
 
 import importlib
 import importlib.util
@@ -26,13 +26,15 @@ def check(ok, msg):
 		failures.append(msg)
 
 
-# App set: one app per pin in install order, frappe first, each importable
-# and at its pin (a swapped order shows as a version mismatch).
+# App set: the pinned apps in install order, frappe first, each importable and
+# at its pin.
+# REQ-001-D032
 installed = (BENCH / "sites/apps.txt").read_text().split()
 check(
-	len(installed) == len(PINS) and installed[:1] == ["frappe"],
-	f"sites/apps.txt is {' '.join(installed)} ({len(PINS)} expected, frappe first)",
+	installed == [name for name, _ in PINS],
+	f"sites/apps.txt is {' '.join(installed)} (expected: {' '.join(name for name, _ in PINS)})",
 )
+# REQ-001-D031
 for app, (repo, pin) in zip(installed, PINS, strict=False):
 	label = app if app == repo else f"{app} ({repo})"
 	try:
@@ -49,10 +51,12 @@ for app, (repo, pin) in zip(installed, PINS, strict=False):
 # process that imports the apps and Haflinger; and the image carries the
 # notices compiled for the saxonche it holds.
 try:
+	# REQ-001-D034
 	importlib.import_module("haflinger")
 	check("saxonche" not in sys.modules, "importing the apps and Haflinger leaves saxonche unloaded")
 except Exception as e:
 	check(False, f"import haflinger: {e!r}")
+# REQ-001-D035
 notices = Path("/usr/local/share/licenses/saxonche")
 compiled = re.search(r"^Compiled for: saxonche (\S+)$", (notices / "README.md").read_text(), re.M) if (notices / "README.md").is_file() else None
 try:
@@ -89,16 +93,21 @@ else:
 				bad.append(f"{dist_name}: {req.name} {have} (requires {req.specifier})")
 		return bad
 
+	# REQ-001-D141
 	bad = broken("frappe", requires("frappe"))
 	check(not bad, "Frappe's requirements satisfied" + (": " + "; ".join(bad) if bad else ""))
+	# REQ-001-D033
 	names = sorted({d.metadata["Name"] for d in distributions()} - {"frappe"}, key=str.lower)
 	bad = [b for name in names for b in broken(name, requires(name))]
 	check(not bad, f"requirements of the other {len(names)} packages satisfied" + (": " + "; ".join(bad) if bad else ""))
 
 # What frappe_docker's layered image provides.
+# REQ-001-D036
 check(os.getuid() == 1000, f"runs as uid 1000 (is {os.getuid()})")
+# REQ-001-D038
 check((BENCH / "assets/frappe").is_dir(), "baked assets in frappe-bench/assets")
 check(not (BENCH / "sites/assets").exists(), "no sites/assets (moved to frappe-bench/assets)")
+# REQ-001-D039
 check((BENCH / "env/bin/gunicorn").is_file(), "env/bin/gunicorn")
 check((BENCH / "apps/frappe/socketio.js").is_file(), "apps/frappe/socketio.js")
 check((BENCH / "apps/frappe/node_modules/socket.io").is_dir(), "apps/frappe/node_modules has socket.io")
@@ -115,15 +124,20 @@ for app in (BENCH / "apps").iterdir():
 	for modules in [app / "node_modules", *(app / "node_modules").rglob("node_modules")]:
 		if modules.is_dir():
 			tools += [str(d.relative_to(BENCH / "apps")) for d in modules.iterdir() if BUILD_TOOLS.fullmatch(d.name)]
+# REQ-001-D040
 check(not nested, "no node_modules of the apps' frontends" + (f": {nested[:5]}" if nested else ""))
+# REQ-001-D041
 check(not tools, "no esbuild, typescript or lucide-static in the apps' node_modules" + (f": {tools[:5]}" if tools else ""))
+# REQ-001-D039
 for script in ["entrypoint.sh", "start.sh"]:
 	path = Path("/usr/local/bin") / script
 	check(path.is_file() and os.access(path, os.X_OK), f"{path} executable")
+# REQ-001-D042
 for cmd in ["bench", "node", "nginx-entrypoint.sh", "wait-for-it", "jq", "mariadb", "gs"]:
 	check(shutil.which(cmd) is not None, f"{cmd} on PATH")
 # Group 0 with the owner's rights (g=u), so the bench runs under an arbitrary
 # uid in group 0; the builder sets them, as frappe_docker's does.
+# REQ-001-D037
 for rel in ["", "sites", "sites/apps.txt", "apps/frappe", "apps/frappe/frappe/__init__.py"]:
 	st = (BENCH / rel).stat()
 	user, group = (st.st_mode >> 6) & 7, (st.st_mode >> 3) & 7
@@ -131,6 +145,7 @@ for rel in ["", "sites", "sites/apps.txt", "apps/frappe", "apps/frappe/frappe/__
 
 # Frappe's default PDF generator, Chrome, runs frappe/base's Chromium where
 # frappe_docker's configurator points chromium_path.
+# REQ-001-D043
 chromium = "/usr/lib/chromium/chromium-headless-shell"
 try:
 	chromium_version = subprocess.run([chromium, "--version"], capture_output=True, text=True, check=True).stdout.strip()
@@ -143,6 +158,7 @@ except Exception as e:
 # print and the app's own pdfa/pdfa.ps and pdfa/sRGB2014.icc, SAFER, allowed
 # to read only the profile. The result is read with pypdf (Frappe's), not
 # searched as bytes: the catalog may sit in a compressed object stream.
+# REQ-001-D075
 spec = importlib.util.find_spec("haflinger_saddle")
 pdfa_files = Path(spec.origin).parent / "pdfa" if spec and spec.origin else None
 if pdfa_files is None or not all((pdfa_files / f).is_file() for f in ("pdfa.ps", "sRGB2014.icc")):
