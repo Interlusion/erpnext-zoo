@@ -44,6 +44,12 @@ The summary of the weekly scan (`scan.yml`) says whether that helps. What brings
 - **An app's `node_modules`**: a release of that app, as its `yarn.lock` names the versions; a rebuild installs the same ones.
 - **`frappe/base`** (Node.js with npm): a new digest or tag of the base image.
 
+## 4. Build and test on your machine
+
+`make build`, then `make smoke-test` and `make site-test`, build the checkout's image for the machine they run on and test it as CI does. A build needs about 15 GB of free disk; on an arm64 machine with 8 cores it took about 6 minutes.
+
+On an arm64 machine the image is `ghcr.io/interlusion/erpnext-zoo:<tag>-arm64`: the same inputs, for tests only, never published ([ADR-007](../arc42/adr/ADR-007-arm64-images-for-tests.md)). It differs from the published image in one point that shows: Frappe has no PlutoPrint on linux/arm64 and prints with Chrome where a site's default is PlutoPrint. How such a PDF looks is checked on amd64.
+
 ## References
 
 - [AGENTS.md](../../AGENTS.md): the repository's rules and commands (`make help`)
