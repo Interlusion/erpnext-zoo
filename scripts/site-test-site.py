@@ -13,12 +13,14 @@ import sys
 import time
 import urllib.request
 from datetime import datetime
+from importlib.metadata import requires
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import requests
 from haflinger import is_valid, read_invoice, validate
 from haflinger.pdf import extract_xml
+from packaging.requirements import Requirement
 from pypdf import PdfReader
 
 BENCH = Path("/home/frappe/frappe-bench")
@@ -164,14 +166,21 @@ served({i for i in images if isinstance(i, str) and i.startswith("/assets/")}, "
 
 # With the site's default generator (PlutoPrint on a site created with Frappe
 # v16.68 or later, Chrome on an older one). Frappe takes Chrome instead where
-# PlutoPrint isn't installed; that fails here.
+# PlutoPrint isn't installed; that fails here, except on a platform Frappe
+# doesn't require PlutoPrint on (linux/arm64, ADR-007).
 # REQ-001-D124
 try:
 	generator = frappe.db.get_single_value("Print Settings", "pdf_generator")
 	used = resolve_pdf_generator()
-	check(used == generator, f"the default PDF generator {generator} is usable (Frappe takes {used})")
+	if generator == "PlutoPrint" and not any(
+		r.name.lower() == "plutoprint" and (r.marker is None or r.marker.evaluate({"extra": ""}))
+		for r in map(Requirement, requires("frappe"))
+	):
+		check(used == "chrome", f"Frappe has no {generator} on this platform and takes {used}")
+	else:
+		check(used == generator, f"the default PDF generator {generator} is usable (Frappe takes {used})")
 	pdf = frappe.get_print("User", "Administrator", as_pdf=True)
-	check(pdf[:5] == b"%PDF-", f"User Administrator printed as PDF with the default, {generator} ({len(pdf)} bytes)")
+	check(pdf[:5] == b"%PDF-", f"User Administrator printed as PDF with the default, {used} ({len(pdf)} bytes)")
 except Exception as e:
 	check(False, f"print as PDF with the default generator: {e!r}")
 

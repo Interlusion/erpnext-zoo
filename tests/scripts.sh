@@ -206,7 +206,7 @@ tag_moves yes "a Containerfile line" Containerfile 's/^USER frappe$/USER  frappe
 # REQ-001-D017
 tag_moves yes "a Containerfile parser directive" Containerfile '1s/dockerfile:1/dockerfile:1.12/'
 # REQ-001-D018
-tag_moves yes "a scripts/build.sh line" scripts/build.sh 's/--platform linux\/amd64/--platform linux\/arm64/'
+tag_moves yes "a scripts/build.sh line" scripts/build.sh 's/--provenance=false/--provenance=true/'
 # REQ-001-D019
 tag_moves yes "a file in resources/" resources/start.sh '$a# x'
 # REQ-001-D020
@@ -225,6 +225,26 @@ tag_moves no "a check" scripts/check-pins.sh '2s/$/ x/'
 # REQ-001-D013
 erpnext_pin=$(jq -r '.[0].branch' apps.json)
 [[ "${base%-*}" == "${erpnext_pin#v}" && "${base##*-}" =~ ^[0-9a-f]{16}$ ]] && ok "tag is <ERPNext version>-<16 hex>: $base" || bad "tag format: $base"
+
+# --- build.sh: the platform and its tag (ADR-007) -----------------------
+echo "== build.sh"
+fresh
+echo missing > "$STUB/docker" # a build succeeds
+builds() { # <description> <platform> <image reference> [VAR=value...]
+  rm -f "$STUB/docker-calls"
+  : > "$work/outputs"
+  expect 0 "$1" env -u ARCH -u PREFIX "${@:4}" GITHUB_OUTPUT="$work/outputs" scripts/build.sh x/y
+  out=$(cat "$STUB/docker-calls")
+  has "  for $2" "--platform $2 "
+  has "  as $3" " -t $3 ."
+  [[ "$(cat "$work/outputs")" == "ref=$3" ]] && ok "  and says so" || bad "  outputs: $(cat "$work/outputs")"
+}
+builds "a build is for amd64" linux/amd64 "x/y:$base"
+builds "a pull request's build" linux/amd64 "x/y:pr-$base" PREFIX=pr-
+builds "an arm64 build has a tag of its own" linux/arm64 "x/y:$base-arm64" ARCH=arm64
+rm -f "$STUB/docker-calls"
+expect 2 "another platform is refused" env ARCH=riscv64 scripts/build.sh x/y
+[[ ! -e "$STUB/docker-calls" ]] && ok "  builds nothing" || bad "  docker calls: $(cat "$STUB/docker-calls")"
 
 # --- check-pins.sh: REQ-001-PRS-F001, REQ-001-PRS-F010 ------------------
 echo "== check-pins.sh (REQ-001-PRS-F001, REQ-001-PRS-F010)"
