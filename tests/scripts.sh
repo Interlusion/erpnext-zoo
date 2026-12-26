@@ -412,6 +412,16 @@ out=$(cat "$STUB/docker-calls")
 lacks "  zizmor online" "--offline"
 lacks "  the token isn't on the command line" "a-secret"
 [[ $(grep -c -- '-e ZIZMOR_GITHUB_TOKEN' <<<"$out") == 1 ]] && ok "  only zizmor gets it" || bad "  -e ZIZMOR_GITHUB_TOKEN: $out"
+# A worktree's Git directory lies outside it: without it gitleaks scans nothing.
+git worktree add -q --detach "$work/worktree"
+rm -f "$STUB/docker-calls"
+expect 0 "in a worktree" env -C "$work/worktree" scripts/lint.sh
+out=$(grep gitleaks "$STUB/docker-calls" | grep -v -- '--entrypoint')
+has "  gitleaks gets the Git directory" "-v $work/repo/.git:$work/repo/.git:ro "
+has "  and scans the worktree" " git --no-banner --redact $work/worktree"
+out=$(grep gitleaks "$STUB/docker-calls" | grep -- '--entrypoint git')
+has "  and so does Git, which fails where it can't read them" "-v $work/repo/.git:$work/repo/.git:ro "
+git worktree remove --force "$work/worktree"
 echo error > "$STUB/docker"
 expect 1 "a failing linter fails the run" scripts/lint.sh
 
