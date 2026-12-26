@@ -9,7 +9,7 @@
 # then also asks GitHub whether each pinned action's commit is in its
 # repository and the version named, and whether it has known vulnerabilities.
 set -uo pipefail
-cd "$(dirname "$0")/.." || exit 1
+cd -P "$(dirname "$0")/.." || exit 1
 
 fail=0
 opts=() # more `docker run` options for the next tool
@@ -41,5 +41,12 @@ echo "== links"
 scripts/check-links.sh || { echo "::error::links failed"; fail=1; }
 echo "== specs"
 scripts/check-specs.sh || { echo "::error::specs failed"; fail=1; }
-run gitleaks git --no-banner --redact /w
+# The checkout and its Git directory at their own paths: in a worktree or a
+# submodule, .git is a file that names a directory outside the checkout.
+# gitleaks passes where Git can't read the commits; Git, asked too, fails.
+history=$(git rev-parse --path-format=absolute --git-common-dir)
+opts=(-v "$PWD":"$PWD":ro -v "$history":"$history":ro)
+run gitleaks git --no-banner --redact "$PWD"
+opts+=(--entrypoint git)
+run gitleaks -C "$PWD" rev-list --quiet HEAD
 exit $fail
