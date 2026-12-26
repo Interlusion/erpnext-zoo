@@ -10,4 +10,4 @@ Decisions about how the erpnext-zoo image is built, tagged and published. New AD
 | [ADR-004](ADR-004-for-our-own-use.md) | Built for our own use | Accepted | 2026-12-09 |
 | [ADR-005](ADR-005-releases-generated-from-the-inputs.md) | Releases generated from the inputs | Accepted | 2026-12-09 |
 | [ADR-006](ADR-006-saxonche-in-the-image.md) | saxonche in the image, beside the GPL apps | Accepted | 2026-12-10 |
-| [ADR-007](ADR-007-arm64-images-for-tests.md) | arm64 images for tests, built locally | Proposed | 2026-12-24 |
+| [ADR-007](ADR-007-arm64-images-for-tests.md) | arm64 images for tests, built locally | Accepted | 2026-12-24 |
